@@ -7,6 +7,9 @@ coverage/
 artifacts/
 uploads/
 *.log
+MUJOCO_LOG.TXT
+__pycache__/
+*.pyc
 .DS_Store
 Thumbs.db
 .idea/
