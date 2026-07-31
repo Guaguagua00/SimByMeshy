@@ -1,0 +1,35 @@
+# Implementation architecture
+
+The repository is an npm workspace (Express/TypeScript API + React/Vite/Three.js web app) that orchestrates a set of Python stage workers.
+
+## Layout
+
+- `apps/api`: job state machine, deterministic prompt composition, material database, `AssetSpec` assembly, viewer-manifest + artifact serving.
+- `scripts/pipeline`: one Python worker per pipeline stage, invoked as `python -m pipeline.<stage> <job_dir>`.
+- `scripts/blender`: headless Blender scripts (GLB import/normalize, multi-view render, uniform scale) that preserve PBR textures.
+- `apps/web`: local inspector and Rapier-powered collision preview using the real generated asset.
+- `artifacts/<job_id>`: stage outputs, exports and validation reports.
+
+## Live pipeline stages
+
+1. `zimage` — ModelScope Z-Image text-to-image (async task protocol, base64/URL image out).
+2. `meshy` — Meshy Image-to-3D (PBR on, `latest` model), polling until SUCCEEDED, then archives GLB/OBJ/textures before signed URLs expire.
+3. `normalize` — Blender: glTF (Y-up) → Z-up, grounded, horizontally centered; exports a texture-preserving GLB and a geometry-only OBJ; trimesh reports counts/watertightness.
+4. `render` — Blender: 8 fixed camera views + a contact sheet for the VLM.
+5. `infer` — Qwen3-VL: estimates real dimensions (point + bounds + confidence) and picks `canonical_material_id`s from the server-provided list. Output is JSON-schema validated; low confidence falls back to category priors.
+6. `scale` — uniform scale factor from median axis ratio; warns when axes disagree (no non-uniform stretching); Blender re-exports the scaled GLB/OBJ.
+7. `coacd` — decimates the processing mesh (fast-simplification), runs CoACD convex decomposition, writes hull OBJs + compound GLB + hull-union volume.
+8. `physics` — mass = hull-union volume × density (density resolved from the TS material library); COM/inertia from scaled-mesh mass properties.
+9. `export` — writes MJCF (free joint, visual geom non-colliding, hull geoms, inertial, friction) and OpenUSD (metersPerUnit=1, Z-up, UsdPhysicsRigidBodyAPI/MassAPI, per-hull collision API, physics material).
+10. `validate` — MuJoCo load + 2 s smoke drop (no NaN), USD stage open + physics prims, geometry/hull sanity.
+
+## Key contracts
+
+- **Coordinate convention**: meters, right-handed Z-up; object front faces -Y; origin at horizontal bbox centre projected to the lowest point; a 4×4 transform is recorded from source to canonical.
+- **Secrets**: API keys live only in the server environment (`.env`); they are passed to workers via process env, never written to job JSON or logs.
+- **AssetSpec**: a stable versioned contract both exporters consume; provenance/confidence/range accompany every inferred value. Estimated values are never shown as measurements.
+- **Mass basis**: CoACD hull-union volume (robust to open Meshy meshes); COM/inertia from the scaled processing mesh with a convex-hull fallback.
+
+## Demo mode
+
+`PIPELINE_MODE=demo` returns a deterministic ceramic-mug-shaped `AssetSpec` for offline development and tests; it requires no external credentials. Live mode is fail-closed until ModelScope, Meshy, Blender and the Python env are configured.

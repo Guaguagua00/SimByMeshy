@@ -1,0 +1,246 @@
+import { useCallback, useEffect, useState } from "react";
+import { createJob, getJob, getViewerManifest, subscribeJob } from "./api.js";
+import type { Job, ViewerManifest } from "./types.js";
+import { Viewer3D } from "./components/Viewer3D.js";
+import { InfoPanel } from "./components/InfoPanel.js";
+import { JobForm } from "./components/JobForm.js";
+import { ProgressOverlay } from "./components/ProgressOverlay.js";
+
+export type ViewerMode = "model" | "collision" | "drop";
+
+export function App() {
+  const [job, setJob] = useState<Job | null>(null);
+  const [manifest, setManifest] = useState<ViewerManifest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [mode, setMode] = useState<ViewerMode>("model");
+
+  const onSubmit = useCallback(async (prompt: string) => {
+    setSubmitting(true);
+    setError(null);
+    setManifest(null);
+    try {
+      const created = await createJob(prompt);
+      setJob(created);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create job");
+      setSubmitting(false);
+    }
+  }, []);
+
+  /* Fetch the real asset viewer-manifest once the job succeeds */
+  useEffect(() => {
+    if (!job || job.status !== "SUCCEEDED") {
+      setManifest(null);
+      return;
+    }
+    let cancelled = false;
+    getViewerManifest(job.id)
+      .then((m) => {
+        if (!cancelled) setManifest(m);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load asset"));
+    return () => {
+      cancelled = true;
+    };
+  }, [job]);
+
+  /* Subscribe to SSE updates when a running job is selected */
+  useEffect(() => {
+    if (!job || job.status === "SUCCEEDED" || job.status === "FAILED" || job.status === "CANCELLED") {
+      setSubmitting(false);
+      return;
+    }
+    setSubmitting(false);
+    const unsubscribe = subscribeJob(
+      job.id,
+      (updated) => setJob(updated),
+      () => setError("Lost connection to server"),
+    );
+    return unsubscribe;
+  }, [job?.id, job?.status]);
+
+  /* Refresh a completed job from the server */
+  const refreshJob = useCallback(async () => {
+    if (!job) return;
+    try {
+      const fresh = await getJob(job.id);
+      setJob(fresh);
+    } catch {
+      /* keep current state */
+    }
+  }, [job]);
+
+  const handleBack = useCallback(() => {
+    setJob(null);
+    setManifest(null);
+    setError(null);
+    setMode("model");
+  }, []);
+
+  /* Full-screen layout: viewer fills the space, info panel overlays on the right */
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+      {/* Header bar */}
+      <header
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "8px 16px",
+          background: "#161b22",
+          borderBottom: "1px solid #21262d",
+          flexShrink: 0,
+          zIndex: 10,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <h1 style={{ fontSize: 16, fontWeight: 600, color: "#f0f6fc" }}>
+            Text-to-SimReady
+          </h1>
+          {job && (
+            <span
+              style={{
+                fontSize: 11,
+                padding: "2px 8px",
+                borderRadius: 10,
+                background:
+                  job.status === "SUCCEEDED"
+                    ? "#1a3d1a"
+                    : job.status === "FAILED"
+                      ? "#3d1a1a"
+                      : job.status === "CANCELLED"
+                        ? "#3d3a1a"
+                        : "#1a2a3d",
+                color:
+                  job.status === "SUCCEEDED"
+                    ? "#3fb950"
+                    : job.status === "FAILED"
+                      ? "#f85149"
+                      : job.status === "CANCELLED"
+                        ? "#d29922"
+                        : "#58a6ff",
+              }}
+            >
+              {job.status}
+            </span>
+          )}
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {job && job.status === "SUCCEEDED" && (
+            <div style={{ display: "flex", gap: 4, background: "#21262d", borderRadius: 6, padding: 2 }}>
+              {(["model", "collision", "drop"] as ViewerMode[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  style={{
+                    padding: "4px 12px",
+                    border: "none",
+                    borderRadius: 4,
+                    cursor: "pointer",
+                    fontSize: 12,
+                    fontWeight: 500,
+                    background: mode === m ? "#388bfd" : "transparent",
+                    color: mode === m ? "#fff" : "#8b949e",
+                  }}
+                >
+                  {m === "model" ? "Model" : m === "collision" ? "Collision" : "Drop Test"}
+                </button>
+              ))}
+            </div>
+          )}
+          {job && (
+            <button
+              onClick={handleBack}
+              style={{
+                padding: "4px 12px",
+                border: "1px solid #30363d",
+                borderRadius: 4,
+                cursor: "pointer",
+                fontSize: 12,
+                background: "transparent",
+                color: "#8b949e",
+              }}
+            >
+              New Job
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Main content area */}
+      <main style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
+        {!job || job.status === "FAILED" || job.status === "CANCELLED" ? (
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 16,
+              padding: 32,
+            }}
+          >
+            <div style={{ maxWidth: 520, width: "100%" }}>
+              <p
+                style={{
+                  textAlign: "center",
+                  color: "#8b949e",
+                  marginBottom: 24,
+                  fontSize: 14,
+                  lineHeight: 1.6,
+                }}
+              >
+                Generate a simulation-ready rigid asset from a text description.
+                <br />
+                The pipeline runs ModelScope Z-Image → Meshy Image-to-3D → Qwen-VL →
+                CoACD → MJCF/USD export.
+              </p>
+              <JobForm onSubmit={onSubmit} submitting={submitting} error={error} />
+              {job && (job.status === "FAILED" || job.status === "CANCELLED") && (
+                <div
+                  style={{
+                    marginTop: 16,
+                    padding: 12,
+                    background: "#3d1a1a",
+                    border: "1px solid #f85149",
+                    borderRadius: 6,
+                    color: "#f85149",
+                    fontSize: 13,
+                    textAlign: "center",
+                  }}
+                >
+                  {job.error ?? `Job ended with status ${job.status}`}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : job.status !== "SUCCEEDED" ? (
+          /* Job is running */
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 20,
+              padding: 32,
+            }}
+          >
+            <ProgressOverlay job={job} />
+          </div>
+        ) : (
+          /* Job succeeded — show viewer + info panel */
+          <>
+            <div style={{ flex: 1, position: "relative" }}>
+              <Viewer3D jobId={job.id} manifest={manifest} mode={mode} />
+            </div>
+            <InfoPanel asset={job.asset!} mode={mode} job={job} onRefresh={refreshJob} />
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

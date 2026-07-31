@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+!.env.example
+coverage/
+.vite/
+artifacts/
+uploads/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+api_key/
+

@@ -1,0 +1,28 @@
+{
+  "name": "text-to-simready",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Generate simulation-ready 3D assets from text with ModelScope, Meshy, CoACD and Three.js.",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm-run-all --parallel dev:api dev:web",
+    "dev:api": "npm run dev --workspace @simready/api",
+    "dev:web": "npm run dev --workspace @simready/web",
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces",
+    "format": "prettier --write .",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "devDependencies": {
+    "npm-run-all": "^1.1.3",
+    "prettier": "^3.6.2"
+  },
+  "engines": {
+    "node": ">=20",
+    "npm": ">=10"
+  }
+}
