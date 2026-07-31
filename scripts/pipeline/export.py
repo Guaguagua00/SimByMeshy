@@ -17,6 +17,7 @@ from .common import (
     stage_config,
     succeed,
 )
+from .glb_ops import export_textured_obj
 
 
 def rot_to_quat_wxyz(R: np.ndarray) -> list[float]:
@@ -51,8 +52,18 @@ def build_mjcf(job: Path, cfg: dict, scale: dict, coacd: dict, physics: dict, in
     (pkg / "meshes").mkdir(parents=True, exist_ok=True)
     (pkg / "textures").mkdir(parents=True, exist_ok=True)
 
-    # Visual mesh: scaled processing OBJ (has UVs)
-    shutil.copy(scale["scaled_obj"], pkg / "meshes" / "visual.obj")
+    # Visual mesh: texture-preserving OBJ written from the scaled GLB (the
+    # "_bake_obj_vertices" approach — geometry baked, UVs/materials preserved).
+    tex_file = None
+    try:
+        export_textured_obj(
+            scale["scaled_glb"],
+            str(pkg / "meshes" / "visual.obj"),
+            str(pkg / "textures" / "base_color.png"),
+        )
+        tex_file = "base_color.png"
+    except Exception:  # noqa: BLE001
+        shutil.copy(scale["scaled_obj"], pkg / "meshes" / "visual.obj")
 
     # Collision meshes
     mesh_names = []
@@ -60,16 +71,6 @@ def build_mjcf(job: Path, cfg: dict, scale: dict, coacd: dict, physics: dict, in
         src = job / h["obj"]
         shutil.copy(src, pkg / "meshes" / f"{h['id']}.obj")
         mesh_names.append((h["id"], h["obj"]))
-
-    # Texture (base color) if present
-    tex_file = None
-    meshy = read_json(job / "meshy.json")
-    raw_dir = job / "raw"
-    for candidate in (raw_dir / "base_color.png", raw_dir / "baseColor.png", raw_dir / "texture_0.png"):
-        if candidate.exists():
-            shutil.copy(candidate, pkg / "textures" / candidate.name)
-            tex_file = candidate.name
-            break
 
     com = physics["center_of_mass_m"]
     principal = physics["principal_inertia_kg_m2"]

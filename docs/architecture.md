@@ -6,7 +6,8 @@ The repository is an npm workspace (Express/TypeScript API + React/Vite/Three.js
 
 - `apps/api`: job state machine, deterministic prompt composition, material database, `AssetSpec` assembly, viewer-manifest + artifact serving.
 - `scripts/pipeline`: one Python worker per pipeline stage, invoked as `python -m pipeline.<stage> <job_dir>`.
-- `scripts/blender`: headless Blender scripts (GLB import/normalize, multi-view render, uniform scale) that preserve PBR textures.
+- `scripts/pipeline/glb_ops.py`: texture-preserving GLB baking via pygltflib — only the POSITION/NORMAL accessors are rewritten, leaving UVs, materials and texture images byte-identical (the GLB analogue of EmbodiedGen's `_bake_obj_vertices`).
+- `scripts/pipeline/gl_render.py`: GPU multi-view renderer built on moderngl (OpenGL 3.3, headless). No Blender, no CUDA toolkit, no torch.
 - `apps/web`: local inspector and Rapier-powered collision preview using the real generated asset.
 - `artifacts/<job_id>`: stage outputs, exports and validation reports.
 
@@ -14,13 +15,13 @@ The repository is an npm workspace (Express/TypeScript API + React/Vite/Three.js
 
 1. `zimage` — ModelScope Z-Image text-to-image (async task protocol, base64/URL image out).
 2. `meshy` — Meshy Image-to-3D (PBR on, `latest` model), polling until SUCCEEDED, then archives GLB/OBJ/textures before signed URLs expire.
-3. `normalize` — Blender: glTF (Y-up) → Z-up, grounded, horizontally centered; exports a texture-preserving GLB and a geometry-only OBJ; trimesh reports counts/watertightness.
-4. `render` — Blender: 8 fixed camera views + a contact sheet for the VLM.
+3. `normalize` — pygltflib GLB baking: glTF (Y-up) → Z-up, grounded, horizontally centered by rewriting the POSITION/NORMAL accessors (textures preserved exactly); exports a geometry-only processing OBJ and a trimesh report.
+4. `render` — moderngl GPU rasterizer: 8 fixed camera views (textured, Blinn-Phong) + a contact sheet for the VLM. No Blender.
 5. `infer` — Qwen3-VL: estimates real dimensions (point + bounds + confidence) and picks `canonical_material_id`s from the server-provided list. Output is JSON-schema validated; low confidence falls back to category priors.
-6. `scale` — uniform scale factor from median axis ratio; warns when axes disagree (no non-uniform stretching); Blender re-exports the scaled GLB/OBJ.
+6. `scale` — uniform scale factor from median axis ratio; warns when axes disagree (no non-uniform stretching); bakes the scale into the GLB via pygltflib and exports a scaled processing OBJ.
 7. `coacd` — decimates the processing mesh (fast-simplification), runs CoACD convex decomposition, writes hull OBJs + compound GLB + hull-union volume.
 8. `physics` — mass = hull-union volume × density (density resolved from the TS material library); COM/inertia from scaled-mesh mass properties.
-9. `export` — writes MJCF (free joint, visual geom non-colliding, hull geoms, inertial, friction) and OpenUSD (metersPerUnit=1, Z-up, UsdPhysicsRigidBodyAPI/MassAPI, per-hull collision API, physics material).
+9. `export` — writes MJCF (free joint, textured visual OBJ via `export_textured_obj`, hull geoms, inertial, friction) and OpenUSD (metersPerUnit=1, Z-up, UsdPhysicsRigidBodyAPI/MassAPI, per-hull collision API, physics material).
 10. `validate` — MuJoCo load + 2 s smoke drop (no NaN), USD stage open + physics prims, geometry/hull sanity.
 
 ## Key contracts

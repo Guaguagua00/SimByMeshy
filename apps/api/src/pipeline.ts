@@ -119,11 +119,12 @@ export class JobStore extends EventEmitter {
         return;
       }
       // Live mode: real providers + geometry/physics workers.
+      // runLivePipeline emits the final SUCCEEDED update with the asset attached.
       await runLivePipeline(job, (updated) => {
         this.persist(updated);
         this.emit(`job:${job.id}`, updated);
       });
-      if (job.status !== "CANCELLED") {
+      if (job.status !== "CANCELLED" && job.status !== "SUCCEEDED") {
         this.update(job, "SUCCEEDED", 100, "Simulation-ready asset completed");
       }
     } catch (err) {

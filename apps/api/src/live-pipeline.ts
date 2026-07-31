@@ -344,15 +344,17 @@ export async function runLivePipeline(
   for (const stage of LIVE_STAGES) {
     if (job.status === "CANCELLED") return;
     Object.assign(job, { status: stage.status, progress: stage.progress, stageMessage: stage.message, updatedAt: new Date().toISOString() });
-    onUpdate(job);
     if (stage.module) {
       await runStageModule(stage.module, jobDir);
       if (stage.module === "infer") {
         await resolveInferenceIntoConfig(jobDir, cfg);
       }
     }
+    // Assemble the final AssetSpec BEFORE notifying the frontend so a SUCCEEDED
+    // job always carries its asset (fixes a blank viewer on completion).
     if (stage.status === "SUCCEEDED") {
       job.asset = await assembleAssetSpec(job, jobDir, cfg);
     }
+    onUpdate(job);
   }
 }

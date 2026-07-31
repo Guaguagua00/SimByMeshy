@@ -1,6 +1,6 @@
 # Text-to-SimReady
 
-An open-source demo pipeline that turns a text description into a simulation-ready rigid asset: ModelScope Z-Image → Meshy Image-to-3D → Blender normalize/render → ModelScope Qwen3-VL scale & material inference → CoACD convex decomposition → MJCF / OpenUSD export → MuJoCo & USD validation. A local Three.js inspector shows the real model, the collision decomposition, and a deterministic one-metre drop preview.
+An open-source demo pipeline that turns a text description into a simulation-ready rigid asset: ModelScope Z-Image → Meshy Image-to-3D → texture-preserving GLB baking (pygltflib) → GPU multi-view render (moderngl/OpenGL) → ModelScope Qwen3-VL scale & material inference → CoACD convex decomposition → MJCF / OpenUSD export → MuJoCo & USD validation. A local Three.js inspector shows the real model, the collision decomposition, and a deterministic one-metre drop preview.
 
 ## Features
 
@@ -15,13 +15,13 @@ An open-source demo pipeline that turns a text description into a simulation-rea
 ## Requirements
 
 - **Node.js 20+** and npm 10+
-- A Python 3.10 environment with: `coacd trimesh fast-simplification numpy scipy pillow requests mujoco usd-core`
-- **Blender 4.x** (for texture-safe GLB normalize / scale / multi-view rendering)
+- A Python 3.10 environment with: `coacd trimesh fast-simplification moderngl numpy scipy pillow requests mujoco usd-core pygltflib`
+- An **OpenGL 3.3+ GPU** for multi-view rendering (moderngl; NVIDIA/AMD/Intel all work — no CUDA toolkit required)
 
 ```bash
 conda create -n meshy python=3.10 -y
 conda activate meshy
-pip install coacd trimesh fast-simplification numpy scipy pillow requests mujoco usd-core
+pip install coacd trimesh fast-simplification moderngl numpy scipy pillow requests mujoco usd-core pygltflib
 ```
 
 ## Quick start
@@ -36,7 +36,7 @@ Open `http://localhost:5173`. The API runs at `http://localhost:8787`.
 
 ### `.env`
 
-Fill in `MODELSCOPE_API_KEY` and `MESHY_API_KEY` (create them at modelscope.cn and meshy.ai), then set `PYTHON_BIN` and `BLENDER_BIN` to the absolute paths of your conda env's `python.exe` and Blender's `blender.exe`.
+Fill in `MODELSCOPE_API_KEY` and `MESHY_API_KEY` (create them at modelscope.cn and meshy.ai), then set `PYTHON_BIN` to the absolute path of your conda env's `python.exe`.
 
 `PIPELINE_MODE=live` runs the full real pipeline. `PIPELINE_MODE=demo` returns a deterministic offline asset for development without credentials.
 

@@ -1,34 +1,18 @@
-"""Stage: render 8 standardized multi-view images from the normalized GLB."""
+"""Stage: render 8 standardized multi-view images with the GPU rasterizer."""
 from __future__ import annotations
 
-import json
-import subprocess
 import time
 from pathlib import Path
 
 from PIL import Image
 
 from .common import (
-    PROJECT_ROOT,
     fail,
-    get_env,
     job_dir,
-    stage_config,
+    read_json,
     succeed,
 )
-
-
-def run_blender(cfg: dict, args: list[str]) -> None:
-    blender = get_env("BLENDER_BIN") or cfg.get("blender_bin")
-    if not blender or not Path(blender).exists():
-        fail("render", f"BLENDER_BIN not found: {blender}")
-    script = PROJECT_ROOT / "scripts" / "blender" / args[0]
-    cmd = [blender, "--background", "--python", str(script), "--", *args[1:]]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
-    if proc.returncode != 0:
-        fail("render", f"Blender failed: {(proc.stderr or proc.stdout or '')[:800]}")
-    if "RENDER_DONE" not in proc.stdout:
-        fail("render", f"render did not complete: {(proc.stdout or '')[:800]}")
+from .gl_render import VIEWS, render_views
 
 
 def build_contact_sheet(view_dir: Path, names: list[str], out: Path) -> None:
@@ -50,18 +34,20 @@ def build_contact_sheet(view_dir: Path, names: list[str], out: Path) -> None:
 
 def main() -> None:
     job = job_dir()
-    cfg = stage_config(job)
-    norm = json.loads((job / "normalize.json").read_text(encoding="utf-8"))
+    norm = read_json(job / "normalize.json")
     glb_in = norm.get("normalized_glb")
     if not glb_in or not Path(glb_in).exists():
         fail("render", f"normalized glb not found: {glb_in}")
 
     start = time.monotonic()
     views_dir = job / "views"
-    run_blender(cfg, ["render_views.py", str(glb_in), str(views_dir), "512", "512"])
+    try:
+        render_views(glb_in, views_dir)
+    except Exception as e:  # noqa: BLE001
+        fail("render", f"GPU render failed: {e}")
 
     names = ["front", "right", "back", "left", "top", "bottom", "front_3q", "back_3q"]
-    sheet = job / "views" / "contact_sheet.png"
+    sheet = views_dir / "contact_sheet.png"
     build_contact_sheet(views_dir, names, sheet)
 
     succeed(

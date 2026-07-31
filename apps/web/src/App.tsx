@@ -1,19 +1,52 @@
 import { useCallback, useEffect, useState } from "react";
-import { createJob, getJob, getViewerManifest, subscribeJob } from "./api.js";
+import { createJob, getJob, getJobs, getViewerManifest, subscribeJob } from "./api.js";
 import type { Job, ViewerManifest } from "./types.js";
 import { Viewer3D } from "./components/Viewer3D.js";
 import { InfoPanel } from "./components/InfoPanel.js";
 import { JobForm } from "./components/JobForm.js";
 import { ProgressOverlay } from "./components/ProgressOverlay.js";
+import { HistoryList } from "./components/HistoryList.js";
 
 export type ViewerMode = "model" | "collision" | "drop";
 
 export function App() {
   const [job, setJob] = useState<Job | null>(null);
+  const [history, setHistory] = useState<Job[]>([]);
   const [manifest, setManifest] = useState<ViewerManifest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [mode, setMode] = useState<ViewerMode>("model");
+
+  /* Load persisted job history on mount (survives page reloads and server restarts) */
+  const refreshHistory = useCallback(async () => {
+    try {
+      const jobs = await getJobs();
+      setHistory(jobs);
+    } catch {
+      /* history is best-effort */
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshHistory();
+  }, [refreshHistory]);
+
+  /* Selecting a historical job opens it in the viewer */
+  const selectJob = useCallback(
+    (selected: Job) => {
+      setJob(selected);
+      setError(null);
+      setMode("model");
+      if (selected.status === "SUCCEEDED" && selected.asset) {
+        getViewerManifest(selected.id)
+          .then(setManifest)
+          .catch((err) => setError(err instanceof Error ? err.message : "Failed to load asset"));
+      } else {
+        setManifest(null);
+      }
+    },
+    [],
+  );
 
   const onSubmit = useCallback(async (prompt: string) => {
     setSubmitting(true);
@@ -22,6 +55,7 @@ export function App() {
     try {
       const created = await createJob(prompt);
       setJob(created);
+      setHistory((prev) => [created, ...prev.filter((j) => j.id !== created.id)]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create job");
       setSubmitting(false);
@@ -45,21 +79,6 @@ export function App() {
     };
   }, [job]);
 
-  /* Subscribe to SSE updates when a running job is selected */
-  useEffect(() => {
-    if (!job || job.status === "SUCCEEDED" || job.status === "FAILED" || job.status === "CANCELLED") {
-      setSubmitting(false);
-      return;
-    }
-    setSubmitting(false);
-    const unsubscribe = subscribeJob(
-      job.id,
-      (updated) => setJob(updated),
-      () => setError("Lost connection to server"),
-    );
-    return unsubscribe;
-  }, [job?.id, job?.status]);
-
   /* Refresh a completed job from the server */
   const refreshJob = useCallback(async () => {
     if (!job) return;
@@ -70,6 +89,37 @@ export function App() {
       /* keep current state */
     }
   }, [job]);
+
+  /* Defensive: a SUCCEEDED job should always carry its asset. If not (e.g. the
+     server restarted mid-finalize), re-fetch the full job from disk. */
+  useEffect(() => {
+    if (!job || job.status !== "SUCCEEDED" || job.asset) return;
+    const t = setTimeout(() => {
+      void refreshJob();
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [job, refreshJob]);
+
+  /* Subscribe to SSE updates when a running job is selected */
+  useEffect(() => {
+    if (!job || job.status === "SUCCEEDED" || job.status === "FAILED" || job.status === "CANCELLED") {
+      setSubmitting(false);
+      return;
+    }
+    setSubmitting(false);
+    const unsubscribe = subscribeJob(
+      job.id,
+      (updated) => {
+        setJob(updated);
+        setHistory((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+        if (updated.status === "SUCCEEDED" || updated.status === "FAILED" || updated.status === "CANCELLED") {
+          void refreshHistory();
+        }
+      },
+      () => setError("Lost connection to server"),
+    );
+    return unsubscribe;
+  }, [job?.id, job?.status, refreshHistory]);
 
   const handleBack = useCallback(() => {
     setJob(null);
@@ -170,6 +220,7 @@ export function App() {
 
       {/* Main content area */}
       <main style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
+        <HistoryList jobs={history} activeId={job?.id ?? null} onSelect={selectJob} />
         {!job || job.status === "FAILED" || job.status === "CANCELLED" ? (
           <div
             style={{
@@ -231,14 +282,26 @@ export function App() {
           >
             <ProgressOverlay job={job} />
           </div>
-        ) : (
+        ) : job.asset ? (
           /* Job succeeded — show viewer + info panel */
           <>
             <div style={{ flex: 1, position: "relative" }}>
               <Viewer3D jobId={job.id} manifest={manifest} mode={mode} />
             </div>
-            <InfoPanel asset={job.asset!} mode={mode} job={job} onRefresh={refreshJob} />
+            <InfoPanel asset={job.asset} mode={mode} job={job} onRefresh={refreshJob} />
           </>
+        ) : (
+          /* SUCCEEDED but asset not attached yet (defensive) */
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <ProgressOverlay job={job} />
+          </div>
         )}
       </main>
     </div>

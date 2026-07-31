@@ -47,24 +47,27 @@ Rules:
 - "construction" is one of: solid, shell, coating. For hollow objects like mugs set construction shell and estimate thickness_m if observable.
 - material fractions must sum to 1.0.
 - "evidence" is a short list of visible cues you used.
-{"schema": {
-  "object_category": "string",
-  "dimensions": {"x": number, "y": number, "z": number, "min_m": {"x": number, "y": number, "z": number}, "max_m": {"x": number, "y": number, "z": number}, "confidence": number},
-  "materials": [{"region": "string", "canonical_material_id": "string", "fraction": number, "construction": "solid|shell|coating", "estimated_thickness_m": number|null, "visible_evidence": ["string"], "confidence": number}],
-  "warnings": ["string"]
-}}"""
+
+Expected top-level JSON fields (do NOT wrap them in any container):
+- "object_category": string
+- "dimensions": {"x": number, "y": number, "z": number, "min_m": {"x": number, "y": number, "z": number}, "max_m": {"x": number, "y": number, "z": number}, "confidence": number}
+- "materials": [{"region": string, "canonical_material_id": string, "fraction": number, "construction": "solid|shell|coating", "estimated_thickness_m": number|null, "visible_evidence": [string], "confidence": number}]
+- "warnings": [string]
+Output ONLY that JSON object, nothing else."""
 
 
 def build_user_prompt(cfg: dict, bbox_stats: dict) -> str:
     allowed = ", ".join(f'"{m["id"]}"' for m in cfg.get("materials", []))
     names = ", ".join(f"{m['id']} ({m['name']})" for m in cfg.get("materials", []))
-    bbox = bbox_stats.get("bbox_raw") or []
-    dims_txt = f" (raw bounding box: x={bbox[0] if bbox else '?'}m, y={bbox[1] if bbox else '?'}m, z={bbox[2] if bbox else '?'}m)" if bbox else ""
     return (
         f'The object is described by the user as: "{cfg.get("prompt", "")}".\n'
         f'The object name is: "{cfg.get("object_name", "")}".\n'
         "Image 1 is the original generated product photo. Image 2 is a contact sheet of "
-        f"standardized multi-view renders of the reconstructed 3D model{dims_txt}.\n"
+        "standardized multi-view renders of the reconstructed 3D model.\n"
+        "The 3D model is in arbitrary units, so the real size must be estimated from "
+        "the object category and its appearance. Examples of typical real sizes: "
+        "mug ~0.10 m wide, apple ~0.08 m, bottle ~0.25 m tall, chair ~0.90 m tall, "
+        "shipping box ~0.40 m, plate ~0.25 m, pen ~0.15 m.\n"
         "Estimate the REAL size in meters and choose materials.\n"
         f"Allowed canonical material ids: [{allowed}]. Available materials: {names}.\n"
         "Return the JSON object only."
@@ -117,6 +120,11 @@ def parse_json_output(text: str) -> dict:
 
 
 def sanitize_output(raw: dict, cfg: dict) -> dict:
+    # Defensively unwrap a {"schema": {...}} or nested wrapper if the VLM adds one
+    for key in ("schema", "result", "output"):
+        if isinstance(raw.get(key), dict):
+            raw = raw[key]
+            break
     allowed_ids = {m["id"] for m in cfg.get("materials", [])}
     materials = []
     for m in (raw.get("materials") or [])[:3]:

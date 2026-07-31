@@ -1,43 +1,25 @@
 """Stage: normalize the raw Meshy GLB (meters, Z-up, grounded, centered).
 
-Runs Blender to bake transforms and export a texture-preserving GLB plus a
-geometry-only OBJ, then computes a trimesh geometry report.
+Bakes the coordinate transform directly into the GLB vertex buffer via pygltflib
+so textures are preserved exactly (no Blender required). Also exports a
+geometry-only processing OBJ and a trimesh geometry report.
 """
 from __future__ import annotations
 
-import json
-import subprocess
 import time
 from pathlib import Path
 
+import numpy as np
 import trimesh
 
 from .common import (
-    PROJECT_ROOT,
     fail,
-    get_env,
-    http_request,
     job_dir,
+    read_json,
     stage_config,
     succeed,
 )
-
-
-def run_blender(cfg: dict, args: list[str]) -> dict:
-    blender = get_env("BLENDER_BIN") or cfg.get("blender_bin")
-    if not blender or not Path(blender).exists():
-        fail("normalize", f"BLENDER_BIN not found: {blender}")
-    script = PROJECT_ROOT / "scripts" / "blender" / args[0]
-    cmd = [blender, "--background", "--python", str(script), "--", *args[1:]]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
-    # Parse the JSON report line we print from Blender
-    for line in reversed((proc.stdout or "").splitlines()):
-        line = line.strip()
-        if line.startswith("NORMALIZE_REPORT "):
-            return json.loads(line[len("NORMALIZE_REPORT "):])
-    if proc.returncode != 0:
-        fail("normalize", f"Blender failed: {(proc.stderr or proc.stdout or '')[:800]}")
-    fail("normalize", f"no report from Blender: {(proc.stdout or '')[:800]}")
+from .glb_ops import bake_glb, compose_4x4, yup_to_zup
 
 
 def trimesh_report(obj_path: Path) -> dict:
@@ -48,32 +30,54 @@ def trimesh_report(obj_path: Path) -> dict:
         "connected_components": int(len(mesh.split(only_watertight=False))) if len(mesh.faces) else 0,
         "watertight": bool(mesh.is_watertight),
     }
-    if mesh.is_watertight:
+    if mesh.is_watertight and mesh.volume > 0:
         report["volume_m3"] = float(mesh.volume)
-        report["surface_area_m2"] = float(mesh.area)
     else:
         report["volume_m3"] = None
-        report["surface_area_m2"] = float(mesh.area)
+    report["surface_area_m2"] = float(mesh.area)
     return report
+
+
+def load_world_mesh(path: Path) -> trimesh.Trimesh:
+    scene = trimesh.load(str(path), force="scene")
+    merged = scene.to_geometry()
+    if len(merged.faces) == 0:
+        raise ValueError(f"no faces in {path}")
+    return merged
 
 
 def main() -> None:
     job = job_dir()
     cfg = stage_config(job)
-    meshy = stage_config_json(job, "meshy")
-    glb_in = meshy.get("artifacts", {}).get("glb")
-    if not glb_in or not Path(glb_in).exists():
+    meshy = read_json(job / "meshy.json")
+    glb_in = Path(meshy["artifacts"]["glb"])
+    if not glb_in.exists():
         fail("normalize", f"meshy glb not found: {glb_in}")
 
     start = time.monotonic()
+    try:
+        merged = load_world_mesh(glb_in)
+        R = yup_to_zup()
+        v_rot = np.asarray(merged.vertices, dtype=float) @ R.T
+        lo = v_rot.min(axis=0)
+        hi = v_rot.max(axis=0)
+        M = compose_4x4(
+            R,
+            np.array([-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]]),
+        )
+    except Exception as e:  # noqa: BLE001
+        fail("normalize", f"failed to analyze raw mesh: {e}")
+
     normalized_dir = job / "normalized"
     glb_out = normalized_dir / "model.glb"
     obj_out = normalized_dir / "processing.obj"
+    try:
+        bake_glb(str(glb_in), str(glb_out), M)
+        baked = load_world_mesh(glb_out)
+        baked.export(str(obj_out))
+    except Exception as e:  # noqa: BLE001
+        fail("normalize", f"failed to bake normalized GLB: {e}")
 
-    report = run_blender(
-        cfg,
-        ["normalize_glb.py", str(glb_in), str(glb_out), str(obj_out)],
-    )
     geo = trimesh_report(obj_out)
 
     succeed(
@@ -81,21 +85,13 @@ def main() -> None:
         {
             "normalized_glb": str(glb_out),
             "processing_obj": str(obj_out),
-            "bbox_raw": report.get("extents"),
-            "bounds_min": report.get("bounds_min"),
-            "bounds_max": report.get("bounds_max"),
+            "bbox_raw": [round(float(v), 6) for v in (hi - lo)],
+            "bounds_min": [round(float(v), 6) for v in lo],
+            "bounds_max": [round(float(v), 6) for v in hi],
             "geometry": geo,
             "duration_s": round(time.monotonic() - start, 2),
         },
     )
-
-
-def stage_config_json(job: Path, stage: str) -> dict:
-    import json
-
-    p = job / f"{stage}.json"
-    with open(p, encoding="utf-8") as f:
-        return json.load(f)
 
 
 if __name__ == "__main__":

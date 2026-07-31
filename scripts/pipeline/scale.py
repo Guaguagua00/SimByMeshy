@@ -2,43 +2,35 @@
 
 `meshy_bbox_raw` is the normalized (Meshy-space) bounding box; the VLM estimates
 real-world dimensions. A single uniform scale is derived from the axis ratios
-(no non-uniform stretching), with a warning if the axes disagree.
+(no non-uniform stretching), with a warning if the axes disagree. The scale is
+baked into the GLB vertex buffer (textures preserved) and a scaled processing OBJ
+is exported.
 """
 from __future__ import annotations
 
-import json
 import statistics
-import subprocess
 import time
 from pathlib import Path
 
+import numpy as np
 import trimesh
 
 from .common import (
-    PROJECT_ROOT,
     fail,
-    get_env,
     job_dir,
     read_json,
     stage_config,
     succeed,
 )
+from .glb_ops import bake_glb, compose_4x4
 
 
-def apply_scale_blender(cfg: dict, glb_in: Path, glb_out: Path, obj_out: Path, scale: float) -> dict:
-    blender = get_env("BLENDER_BIN") or cfg.get("blender_bin")
-    if not blender or not Path(blender).exists():
-        fail("scale", f"BLENDER_BIN not found: {blender}")
-    script = PROJECT_ROOT / "scripts" / "blender" / "scale_glb.py"
-    cmd = [blender, "--background", "--python", str(script), "--", str(glb_in), str(glb_out), str(obj_out), str(scale)]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
-    for line in reversed((proc.stdout or "").splitlines()):
-        line = line.strip()
-        if line.startswith("SCALE_REPORT "):
-            return json.loads(line[len("SCALE_REPORT "):])
-    if proc.returncode != 0:
-        fail("scale", f"Blender failed: {(proc.stderr or proc.stdout or '')[:800]}")
-    fail("scale", f"no report from Blender: {(proc.stdout or '')[:800]}")
+def load_world_mesh(path: Path) -> trimesh.Trimesh:
+    scene = trimesh.load(str(path), force="scene")
+    merged = scene.to_geometry()
+    if len(merged.faces) == 0:
+        raise ValueError(f"no faces in {path}")
+    return merged
 
 
 def main() -> None:
@@ -66,9 +58,15 @@ def main() -> None:
     glb_out = scaled_dir / "model.glb"
     obj_out = scaled_dir / "processing.obj"
 
-    report = apply_scale_blender(cfg, glb_in, glb_out, obj_out, uniform_scale)
-    scaled_mesh = trimesh.load(obj_out)
-    scaled_bbox = [float(v) for v in report.get("extents", scaled_mesh.extents)]
+    try:
+        S = compose_4x4(np.eye(3) * uniform_scale, np.zeros(3))
+        bake_glb(str(glb_in), str(glb_out), S)
+        scaled_mesh = load_world_mesh(glb_out)
+        scaled_mesh.export(str(obj_out))
+    except Exception as e:  # noqa: BLE001
+        fail("scale", f"failed to apply scale: {e}")
+
+    scaled_bbox = [round(float(v), 6) for v in scaled_mesh.extents]
 
     succeed(
         "scale",
@@ -76,7 +74,7 @@ def main() -> None:
             "meshy_bbox_raw": bbox_raw,
             "estimated_real_dimensions": dims,
             "per_axis_ratios": [round(r, 6) for r in ratios],
-            "uniform_scale": uniform_scale,
+            "uniform_scale": round(uniform_scale, 9),
             "source": "qwen_vl_estimate",
             "confidence": float(infer["scale_confidence"]),
             "scaled_glb": str(glb_out),
