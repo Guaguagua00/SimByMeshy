@@ -1,6 +1,12 @@
-"""Stage: submit the source image to Meshy Image-to-3D and download results.
+"""Stage: generate the 3D model with Meshy.
 
-Writes `raw/model.glb`, `raw/model.obj`, textures, and `meshy.json`.
+Two source modes (see stage_config `source_mode`):
+- "zimage"     : Meshy v1 image-to-3d from the Z-Image-generated `source_image.png`.
+- "meshy-text" : prompt sent directly to Meshy v2 text-to-3d (preview -> refine).
+                 The preview image is saved as `source_image.png` for the VLM.
+                 (Temporary bypass of the Z-Image stage; that path is retained.)
+
+Writes `raw/model.glb`, `raw/model.obj`, textures, `source_image.png` and `meshy.json`.
 """
 from __future__ import annotations
 
@@ -29,33 +35,34 @@ def data_uri_for(image_path) -> str:
     return f"data:{mime};base64,{b64}"
 
 
-def submit_image_to_3d(cfg: dict, api_key: str, image_url: str) -> str:
+def json_parse(resp: bytes) -> dict:
+    return json.loads(resp.decode("utf-8"))
+
+
+def _post(cfg: dict, api_key: str, path: str, body: dict) -> str:
     base = cfg["meshy"]["base_url"]
-    url = f"{base}/openapi/v1/image-to-3d"
+    url = f"{base}{path}"
     headers = {"Authorization": f"Bearer {api_key}"}
-    body = {
-        "image_url": image_url,
-        "ai_model": cfg["meshy"].get("ai_model", "latest"),
-        "enable_pbr": cfg["meshy"].get("enable_pbr", True),
-        "should_remesh": cfg["meshy"].get("should_remesh", False),
-        "topology": cfg["meshy"].get("topology", "triangle"),
-    }
     resp = http_request("POST", url, headers=headers, body=body, timeout=120.0)
-    data = json.loads(resp.decode("utf-8"))
+    data = json_parse(resp)
     task_id = data.get("result")
     if not task_id:
         fail("meshy", f"no task id in response: {data}")
     return task_id
 
 
-def poll_task(cfg: dict, api_key: str, task_id: str) -> dict:
+def _get(cfg: dict, api_key: str, path: str) -> dict:
     base = cfg["meshy"]["base_url"]
-    url = f"{base}/openapi/v1/image-to-3d/{task_id}"
+    url = f"{base}{path}"
     headers = {"Authorization": f"Bearer {api_key}"}
+    resp = http_request("GET", url, headers=headers, timeout=60.0)
+    return json_parse(resp)
+
+
+def poll(cfg: dict, api_key: str, path: str) -> dict:
     start = time.monotonic()
     while time.monotonic() - start < MAX_POLL_S:
-        resp = http_request("GET", url, headers=headers, timeout=60.0)
-        data = json.loads(resp.decode("utf-8"))
+        data = _get(cfg, api_key, path)
         status = data.get("status")
         if status == "SUCCEEDED":
             return data
@@ -65,21 +72,62 @@ def poll_task(cfg: dict, api_key: str, task_id: str) -> dict:
     fail("meshy", f"Meshy task timed out after {MAX_POLL_S}s")
 
 
-def main() -> None:
-    job = job_dir()
-    cfg = stage_config(job)
-    api_key = get_env("MESHY_API_KEY")
-    if not api_key:
-        fail("meshy", "MESHY_API_KEY is not configured")
-    image_path = job / "source_image.png"
-    if not image_path.exists():
-        fail("meshy", "source_image.png not found (run zimage first)")
-    start = time.monotonic()
+# ── Mode A: image-to-3d (original Z-Image path) ──
 
-    image_url = data_uri_for(image_path)
-    task_id = submit_image_to_3d(cfg, api_key, image_url)
-    data = poll_task(cfg, api_key, task_id)
 
+def submit_image_to_3d(cfg: dict, api_key: str, image_url: str) -> str:
+    body = {
+        "image_url": image_url,
+        "ai_model": cfg["meshy"].get("ai_model", "latest"),
+        "enable_pbr": cfg["meshy"].get("enable_pbr", True),
+        "should_remesh": cfg["meshy"].get("should_remesh", False),
+        "topology": cfg["meshy"].get("topology", "triangle"),
+    }
+    return _post(cfg, api_key, "/openapi/v1/image-to-3d", body)
+
+
+def poll_image_to_3d(cfg: dict, api_key: str, task_id: str) -> dict:
+    return poll(cfg, api_key, f"/openapi/v1/image-to-3d/{task_id}")
+
+
+# ── Mode B: text-to-3d (prompt direct to Meshy, preview -> refine) ──
+
+
+def submit_text_to_3d(
+    cfg: dict, api_key: str, mode: str, prompt: str | None = None, preview_task_id: str | None = None
+) -> str:
+    body: dict = {"mode": mode}
+    if prompt:
+        body["prompt"] = prompt
+    if preview_task_id:
+        body["preview_task_id"] = preview_task_id
+    if mode == "refine":
+        body["enable_pbr"] = cfg["meshy"].get("enable_pbr", True)
+    return _post(cfg, api_key, "/openapi/v2/text-to-3d", body)
+
+
+def run_text_to_3d(cfg: dict, api_key: str, job) -> dict:
+    """Submit preview -> refine and return the refined task data.
+
+    The preview image (thumbnail) is saved as `source_image.png` for the VLM.
+    """
+    prompt = cfg.get("final_prompt") or cfg.get("prompt")
+    preview_id = submit_text_to_3d(cfg, api_key, "preview", prompt=prompt)
+    preview_data = poll(cfg, api_key, f"/openapi/v2/text-to-3d/{preview_id}")
+    thumb = preview_data.get("thumbnail_url")
+    if thumb:
+        download(thumb, job / "source_image.png")
+    refine_id = submit_text_to_3d(cfg, api_key, "refine", preview_task_id=preview_id)
+    data = poll(cfg, api_key, f"/openapi/v2/text-to-3d/{refine_id}")
+    data["task_id"] = refine_id
+    data["preview_task_id"] = preview_id
+    return data
+
+
+# ── Shared downloader ──
+
+
+def archive_results(job, data: dict) -> dict:
     raw = job / "raw"
     urls = data.get("model_urls") or {}
     glb_url = urls.get("glb")
@@ -99,15 +147,42 @@ def main() -> None:
         safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in name)
         texture_paths.append(str(download(url, raw / safe)))
 
+    return {
+        "task_id": data.get("task_id", ""),
+        "preview_task_id": data.get("preview_task_id"),
+        "model_urls": urls,
+        "artifacts": {"glb": str(glb_path), "obj": str(obj_path) if obj_path else None},
+        "textures": texture_paths,
+        "thumbnail_url": data.get("thumbnail_url"),
+        "consumed_credits": data.get("consumed_credits"),
+    }
+
+
+def main() -> None:
+    job = job_dir()
+    cfg = stage_config(job)
+    api_key = get_env("MESHY_API_KEY")
+    if not api_key:
+        fail("meshy", "MESHY_API_KEY is not configured")
+    start = time.monotonic()
+
+    source_mode = cfg.get("source_mode", "zimage")
+    if source_mode == "meshy-text":
+        data = run_text_to_3d(cfg, api_key, job)
+    else:
+        image_path = job / "source_image.png"
+        if not image_path.exists():
+            fail("meshy", "source_image.png not found (run zimage first)")
+        task_id = submit_image_to_3d(cfg, api_key, data_uri_for(image_path))
+        data = poll_image_to_3d(cfg, api_key, task_id)
+        data["task_id"] = task_id
+
+    archived = archive_results(job, data)
     succeed(
         "meshy",
         {
-            "task_id": task_id,
-            "model_urls": urls,
-            "artifacts": {"glb": str(glb_path), "obj": str(obj_path) if obj_path else None},
-            "textures": texture_paths,
-            "thumbnail_url": data.get("thumbnail_url"),
-            "consumed_credits": data.get("consumed_credits"),
+            **archived,
+            "source_mode": source_mode,
             "duration_s": round(time.monotonic() - start, 2),
         },
     )

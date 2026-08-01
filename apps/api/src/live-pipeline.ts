@@ -41,6 +41,11 @@ const HULL_COLORS = [
   "#3fb950", "#e5534b", "#a371f7", "#79c0ff", "#d29922", "#f778ba",
 ];
 
+/** Which path produces the source image before Meshy Image-to-3D. */
+function sourceImageMode(): "zimage" | "meshy-text" {
+  return process.env.SOURCE_IMAGE_MODE === "meshy-text" ? "meshy-text" : "zimage";
+}
+
 function sanitizeAssetName(name: string): string {
   const cleaned = name
     .toLowerCase()
@@ -62,6 +67,7 @@ interface StageConfig {
   prompt: string;
   final_prompt: string;
   object_name: string;
+  source_mode: "zimage" | "meshy-text";
   modscope: { base_url: string; z_image_model: string; qwen_vl_model: string };
   meshy: { base_url: string; ai_model: string; enable_pbr: boolean; should_remesh: boolean; topology: string };
   materials: Array<{ id: string; name: string }>;
@@ -87,6 +93,7 @@ function baseStageConfig(job: Job): StageConfig {
     prompt: job.prompt,
     final_prompt: job.finalPrompt,
     object_name: job.prompt.trim().slice(0, 64),
+    source_mode: sourceImageMode(),
     modscope: {
       base_url: process.env.MODELSCOPE_BASE_URL ?? "https://api-inference.modelscope.cn",
       z_image_model: process.env.MODELSCOPE_Z_IMAGE_MODEL ?? "Tongyi-MAI/Z-Image",
@@ -342,7 +349,14 @@ export async function runLivePipeline(
   const cfg = baseStageConfig(job);
   await writeStageConfig(jobDir, cfg);
 
-  for (const stage of LIVE_STAGES) {
+  // "meshy-text": send the prompt directly to Meshy text-to-3d, skipping the
+  // Z-Image stage (the zimage worker stays available for SOURCE_IMAGE_MODE=zimage).
+  const stages =
+    cfg.source_mode === "meshy-text"
+      ? LIVE_STAGES.filter((s) => s.module !== "zimage")
+      : LIVE_STAGES;
+
+  for (const stage of stages) {
     if (job.status === "CANCELLED") return;
     Object.assign(job, { status: stage.status, progress: stage.progress, stageMessage: stage.message, updatedAt: new Date().toISOString() });
     if (stage.module) {

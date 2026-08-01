@@ -1,6 +1,6 @@
 # Text-to-SimReady
 
-An open-source demo pipeline that turns a text description into a simulation-ready rigid asset: ModelScope Z-Image → Meshy Image-to-3D → texture-preserving GLB baking (pygltflib) → GPU multi-view render (moderngl/OpenGL) → ModelScope Qwen3-VL scale & material inference → CoACD convex decomposition → MJCF / OpenUSD export → MuJoCo & USD validation. A local Three.js inspector shows the real model, the collision decomposition, and a deterministic one-metre drop preview.
+An open-source demo pipeline that turns a text description into a simulation-ready rigid asset: a prompt → Meshy (Image-to-3D, or directly via text-to-3d) → texture-preserving GLB baking (pygltflib) → GPU multi-view render (moderngl/OpenGL) → ModelScope Qwen3-VL scale & material inference → CoACD convex decomposition → MJCF / OpenUSD export → MuJoCo & USD validation. A local Three.js inspector shows the real model, the collision decomposition, and a deterministic one-metre drop preview.
 
 ## Features
 
