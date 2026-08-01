@@ -19,8 +19,8 @@
   "uniform_scale": 0.131697614,
   "source": "qwen_vl_estimate",
   "confidence": 0.9,
-  "scaled_glb": "E:\\meshy_interview\\artifacts\\948e69f7-2b2d-4efb-a299-5308c130da37\\scaled\\model.glb",
-  "scaled_obj": "E:\\meshy_interview\\artifacts\\948e69f7-2b2d-4efb-a299-5308c130da37\\scaled\\processing.obj",
+  "scaled_glb": "scaled/model.glb",
+  "scaled_obj": "scaled/processing.obj",
   "scaled_bbox": [
     0.25,
     0.114369,

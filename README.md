@@ -120,4 +120,6 @@ does not call either provider.
 
 ## License
 
-Apache-2.0.
+Project source code is licensed under Apache-2.0. Generated models and derived
+exports under `examples/` are attributed to Meshy and distributed under CC BY
+4.0; see [examples/ASSET_LICENSES.md](./examples/ASSET_LICENSES.md).

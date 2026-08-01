@@ -2,6 +2,18 @@
 
 Curated simulation-ready outputs used by the local viewer's **Examples** section.
 
+## Asset license and attribution
+
+The generated 3D assets in this directory are distributed under the Creative
+Commons Attribution 4.0 International license (CC BY 4.0).
+
+**Model created with Meshy — CC BY 4.0.**
+
+The attribution applies to the generated models, collision geometry, and derived
+USD/MJCF exports. The repository's Apache-2.0 license applies to project code and
+does not replace the asset license. See [ASSET_LICENSES.md](./ASSET_LICENSES.md)
+for the per-example record.
+
 Each example contains only the files needed for viewing, collision inspection,
 and export download:
 
