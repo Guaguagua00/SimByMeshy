@@ -1,0 +1,66 @@
+{
+  "stage": "validate",
+  "ok": true,
+  "status": "PASS",
+  "passed": 11,
+  "failed": 0,
+  "warnings": 0,
+  "checks": [
+    {
+      "id": "geometry-faces",
+      "result": "pass",
+      "detail": "20274 triangles"
+    },
+    {
+      "id": "volume-expansion",
+      "result": "pass",
+      "detail": "hull-volume sum difference = 10.7%"
+    },
+    {
+      "id": "mass-positive",
+      "result": "pass",
+      "detail": "mass = 1.618393 kg"
+    },
+    {
+      "id": "inertia-valid",
+      "result": "pass",
+      "detail": "I = [0.007770085, 0.0068619435, 0.002122525]"
+    },
+    {
+      "id": "hull-count",
+      "result": "pass",
+      "detail": "8 hulls"
+    },
+    {
+      "id": "hulls-convex",
+      "result": "pass",
+      "detail": "all hulls convex"
+    },
+    {
+      "id": "mjcf-loads",
+      "result": "pass",
+      "detail": "MuJoCo loaded model.xml"
+    },
+    {
+      "id": "mjcf-smoke",
+      "result": "pass",
+      "detail": "2500 steps stable, no NaN"
+    },
+    {
+      "id": "drop-settles",
+      "result": "pass",
+      "detail": "settled: linear=0.0000 m/s, angular=0.0000 rad/s"
+    },
+    {
+      "id": "usd-loads",
+      "result": "pass",
+      "detail": "USD stage opened"
+    },
+    {
+      "id": "usd-physics-api",
+      "result": "pass",
+      "detail": "RigidBodyAPI present"
+    }
+  ],
+  "duration_s": 0.55
+}

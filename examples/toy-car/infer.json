@@ -1,0 +1,66 @@
+{
+  "stage": "infer",
+  "ok": true,
+  "object_category": "toy car",
+  "dimensions_m": {
+    "x": 0.25,
+    "y": 0.08,
+    "z": 0.55
+  },
+  "dimension_range_m": {
+    "min_m": {
+      "x": 0.2,
+      "y": 0.06,
+      "z": 0.5
+    },
+    "max_m": {
+      "x": 0.3,
+      "y": 0.1,
+      "z": 0.6
+    }
+  },
+  "scale_confidence": 0.9,
+  "materials": [
+    {
+      "region": "body",
+      "canonical_material_id": "plastic.hard",
+      "fraction": 0.7,
+      "construction": "shell",
+      "estimated_thickness_m": 0.01,
+      "visible_evidence": [
+        "smooth glossy finish",
+        "toy scale size",
+        "plastic-like sheen"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "region": "windows",
+      "canonical_material_id": "plastic.matte",
+      "fraction": 0.2,
+      "construction": "shell",
+      "estimated_thickness_m": 0.005,
+      "visible_evidence": [
+        "translucent appearance",
+        "thin window panels"
+      ],
+      "confidence": 0.9
+    },
+    {
+      "region": "stripes",
+      "canonical_material_id": "plastic.hard",
+      "fraction": 0.1,
+      "construction": "solid",
+      "estimated_thickness_m": null,
+      "visible_evidence": [
+        "yellow stripe on hood",
+        "same material as body"
+      ],
+      "confidence": 0.9
+    }
+  ],
+  "evidence": [],
+  "warnings": [],
+  "model": "Qwen/Qwen3-VL-8B-Instruct",
+  "duration_s": 7.08
+}

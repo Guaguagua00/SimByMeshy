@@ -53,13 +53,15 @@ export function App() {
       setJob(selected);
       setError(null);
       setMode("model");
-      if (selected.status === "SUCCEEDED" && selected.asset) {
-        getViewerManifest(selected.id)
-          .then(setManifest)
-          .catch((err) => setError(err instanceof Error ? err.message : "Failed to load asset"));
-      } else {
-        setManifest(null);
-      }
+      setManifest(null);
+      // History entries may predate an offline stage rerun. Always fetch the
+      // authoritative job before rendering the selected asset details.
+      getJob(selected.id)
+        .then((fresh) => {
+          setJob((current) => (current?.id === fresh.id ? fresh : current));
+          setHistory((current) => current.map((item) => (item.id === fresh.id ? fresh : item)));
+        })
+        .catch((err) => setError(err instanceof Error ? err.message : "Failed to refresh job"));
     },
     [],
   );
@@ -101,6 +103,7 @@ export function App() {
     try {
       const fresh = await getJob(job.id);
       setJob(fresh);
+      setHistory((current) => current.map((item) => (item.id === fresh.id ? fresh : item)));
     } catch {
       /* keep current state */
     }
@@ -116,15 +119,23 @@ export function App() {
     return () => clearTimeout(t);
   }, [job, refreshJob]);
 
+  const selectedJobId = job?.id;
+  const selectedJobStatus = job?.status;
+
   /* Subscribe to SSE updates when a running job is selected */
   useEffect(() => {
-    if (!job || job.status === "SUCCEEDED" || job.status === "FAILED" || job.status === "CANCELLED") {
+    if (
+      !selectedJobId ||
+      selectedJobStatus === "SUCCEEDED" ||
+      selectedJobStatus === "FAILED" ||
+      selectedJobStatus === "CANCELLED"
+    ) {
       setSubmitting(false);
       return;
     }
     setSubmitting(false);
     const unsubscribe = subscribeJob(
-      job.id,
+      selectedJobId,
       (updated) => {
         setJob(updated);
         setHistory((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
@@ -135,7 +146,7 @@ export function App() {
       () => setError("Lost connection to server"),
     );
     return unsubscribe;
-  }, [job?.id, job?.status, refreshHistory]);
+  }, [selectedJobId, selectedJobStatus, refreshHistory]);
 
   const handleBack = useCallback(() => {
     setJob(null);
@@ -177,7 +188,7 @@ export function App() {
       >
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <h1 style={{ fontSize: 16, fontWeight: 600, color: "#f0f6fc" }}>
-            Text-to-SimReady
+            SimByMeshy
           </h1>
           {job && (
             <span
@@ -276,8 +287,8 @@ export function App() {
               >
                 Generate a simulation-ready rigid asset from a text description.
                 <br />
-                The pipeline runs ModelScope Z-Image → Meshy Image-to-3D → Qwen-VL →
-                CoACD → MJCF/USD export.
+                The pipeline runs Meshy multi-view generation and 3D reconstruction, followed by
+                Qwen-VL, CoACD, and MJCF/USD export.
               </p>
               <JobForm onSubmit={onSubmit} submitting={submitting} error={error} />
               {job && (job.status === "FAILED" || job.status === "CANCELLED") && (

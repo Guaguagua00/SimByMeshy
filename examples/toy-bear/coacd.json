@@ -1,0 +1,463 @@
+{
+  "stage": "coacd",
+  "ok": true,
+  "collision_hulls": [
+    {
+      "id": "hull_000",
+      "obj": "collision/hull_000.obj",
+      "vertices": 292,
+      "faces": 580,
+      "volume_m3": 0.0006087885,
+      "center": [
+        0.00044,
+        0.021152,
+        0.186352
+      ],
+      "extents": [
+        0.229451,
+        0.140971,
+        0.031958
+      ]
+    },
+    {
+      "id": "hull_001",
+      "obj": "collision/hull_001.obj",
+      "vertices": 723,
+      "faces": 1442,
+      "volume_m3": 0.0004145531,
+      "center": [
+        0.085546,
+        -0.0937,
+        0.048478
+      ],
+      "extents": [
+        0.106541,
+        0.059462,
+        0.106593
+      ]
+    },
+    {
+      "id": "hull_002",
+      "obj": "collision/hull_002.obj",
+      "vertices": 800,
+      "faces": 1596,
+      "volume_m3": 0.001259284,
+      "center": [
+        1.2e-05,
+        -0.025063,
+        0.272145
+      ],
+      "extents": [
+        0.187748,
+        0.094467,
+        0.155524
+      ]
+    },
+    {
+      "id": "hull_003",
+      "obj": "collision/hull_003.obj",
+      "vertices": 974,
+      "faces": 1944,
+      "volume_m3": 0.0021099322,
+      "center": [
+        -1e-06,
+        0.04264,
+        0.281243
+      ],
+      "extents": [
+        0.22835,
+        0.095242,
+        0.159881
+      ]
+    },
+    {
+      "id": "hull_004",
+      "obj": "collision/hull_004.obj",
+      "vertices": 828,
+      "faces": 1652,
+      "volume_m3": 0.0004652471,
+      "center": [
+        -0.08565,
+        -0.09077,
+        0.047863
+      ],
+      "extents": [
+        0.106463,
+        0.066549,
+        0.106598
+      ]
+    },
+    {
+      "id": "hull_005",
+      "obj": "collision/hull_005.obj",
+      "vertices": 332,
+      "faces": 660,
+      "volume_m3": 0.000817674,
+      "center": [
+        -0.050111,
+        0.017332,
+        0.084208
+      ],
+      "extents": [
+        0.034865,
+        0.165732,
+        0.172784
+      ]
+    },
+    {
+      "id": "hull_006",
+      "obj": "collision/hull_006.obj",
+      "vertices": 45,
+      "faces": 86,
+      "volume_m3": 5.09197e-05,
+      "center": [
+        0.087487,
+        0.009201,
+        0.086696
+      ],
+      "extents": [
+        0.031311,
+        0.13499,
+        0.016502
+      ]
+    },
+    {
+      "id": "hull_007",
+      "obj": "collision/hull_007.obj",
+      "vertices": 528,
+      "faces": 1052,
+      "volume_m3": 0.001977202,
+      "center": [
+        0.002854,
+        0.02406,
+        0.085956
+      ],
+      "extents": [
+        0.072,
+        0.196018,
+        0.173386
+      ]
+    },
+    {
+      "id": "hull_008",
+      "obj": "collision/hull_008.obj",
+      "vertices": 25,
+      "faces": 46,
+      "volume_m3": 2.147e-07,
+      "center": [
+        -0.035739,
+        -0.06237,
+        0.095773
+      ],
+      "extents": [
+        0.009041,
+        0.004011,
+        0.024387
+      ]
+    },
+    {
+      "id": "hull_009",
+      "obj": "collision/hull_009.obj",
+      "vertices": 28,
+      "faces": 52,
+      "volume_m3": 5.07246e-05,
+      "center": [
+        -0.097727,
+        -0.009491,
+        0.07221
+      ],
+      "extents": [
+        0.017294,
+        0.1175,
+        0.028848
+      ]
+    },
+    {
+      "id": "hull_010",
+      "obj": "collision/hull_010.obj",
+      "vertices": 53,
+      "faces": 102,
+      "volume_m3": 4.84634e-05,
+      "center": [
+        -0.116796,
+        -0.019468,
+        0.072748
+      ],
+      "extents": [
+        0.020942,
+        0.090112,
+        0.028848
+      ]
+    },
+    {
+      "id": "hull_011",
+      "obj": "collision/hull_011.obj",
+      "vertices": 184,
+      "faces": 364,
+      "volume_m3": 0.000255692,
+      "center": [
+        0.087665,
+        -0.000819,
+        0.041023
+      ],
+      "extents": [
+        0.031311,
+        0.136721,
+        0.080854
+      ]
+    },
+    {
+      "id": "hull_012",
+      "obj": "collision/hull_012.obj",
+      "vertices": 164,
+      "faces": 324,
+      "volume_m3": 8.75554e-05,
+      "center": [
+        0.114085,
+        -0.02988,
+        0.034661
+      ],
+      "extents": [
+        0.031231,
+        0.107235,
+        0.057527
+      ]
+    },
+    {
+      "id": "hull_013",
+      "obj": "collision/hull_013.obj",
+      "vertices": 427,
+      "faces": 850,
+      "volume_m3": 0.0001002604,
+      "center": [
+        -0.138015,
+        -0.008063,
+        0.100792
+      ],
+      "extents": [
+        0.028774,
+        0.090752,
+        0.096262
+      ]
+    },
+    {
+      "id": "hull_014",
+      "obj": "collision/hull_014.obj",
+      "vertices": 293,
+      "faces": 582,
+      "volume_m3": 0.0006738523,
+      "center": [
+        0.055206,
+        0.02559,
+        0.086657
+      ],
+      "extents": [
+        0.03416,
+        0.138585,
+        0.173296
+      ]
+    },
+    {
+      "id": "hull_015",
+      "obj": "collision/hull_015.obj",
+      "vertices": 44,
+      "faces": 84,
+      "volume_m3": 3.258e-06,
+      "center": [
+        -0.130754,
+        -0.055125,
+        0.063804
+      ],
+      "extents": [
+        0.010311,
+        0.010794,
+        0.081505
+      ]
+    },
+    {
+      "id": "hull_016",
+      "obj": "collision/hull_016.obj",
+      "vertices": 141,
+      "faces": 278,
+      "volume_m3": 0.0002278697,
+      "center": [
+        -0.078507,
+        0.000613,
+        0.044809
+      ],
+      "extents": [
+        0.021417,
+        0.148825,
+        0.088823
+      ]
+    },
+    {
+      "id": "hull_017",
+      "obj": "collision/hull_017.obj",
+      "vertices": 252,
+      "faces": 500,
+      "volume_m3": 0.0001560059,
+      "center": [
+        -0.10398,
+        -0.017009,
+        0.031896
+      ],
+      "extents": [
+        0.038241,
+        0.112872,
+        0.059832
+      ]
+    },
+    {
+      "id": "hull_018",
+      "obj": "collision/hull_018.obj",
+      "vertices": 63,
+      "faces": 122,
+      "volume_m3": 0.0001693345,
+      "center": [
+        -0.078393,
+        0.021883,
+        0.125021
+      ],
+      "extents": [
+        0.021417,
+        0.125697,
+        0.085356
+      ]
+    },
+    {
+      "id": "hull_019",
+      "obj": "collision/hull_019.obj",
+      "vertices": 73,
+      "faces": 142,
+      "volume_m3": 0.0002070182,
+      "center": [
+        0.088171,
+        0.017022,
+        0.130139
+      ],
+      "extents": [
+        0.031311,
+        0.131977,
+        0.07644
+      ]
+    },
+    {
+      "id": "hull_020",
+      "obj": "collision/hull_020.obj",
+      "vertices": 32,
+      "faces": 60,
+      "volume_m3": 5.42201e-05,
+      "center": [
+        0.06424,
+        -0.051337,
+        0.049967
+      ],
+      "extents": [
+        0.017073,
+        0.032816,
+        0.130375
+      ]
+    },
+    {
+      "id": "hull_021",
+      "obj": "collision/hull_021.obj",
+      "vertices": 57,
+      "faces": 110,
+      "volume_m3": 3.94796e-05,
+      "center": [
+        0.088491,
+        -0.061264,
+        0.041842
+      ],
+      "extents": [
+        0.031311,
+        0.014592,
+        0.097466
+      ]
+    },
+    {
+      "id": "hull_022",
+      "obj": "collision/hull_022.obj",
+      "vertices": 56,
+      "faces": 108,
+      "volume_m3": 4.44926e-05,
+      "center": [
+        0.122357,
+        -0.025675,
+        0.066662
+      ],
+      "extents": [
+        0.048127,
+        0.101118,
+        0.014528
+      ]
+    },
+    {
+      "id": "hull_023",
+      "obj": "collision/hull_023.obj",
+      "vertices": 47,
+      "faces": 90,
+      "volume_m3": 6.22301e-05,
+      "center": [
+        0.047148,
+        -0.049848,
+        0.071487
+      ],
+      "extents": [
+        0.017087,
+        0.032816,
+        0.167869
+      ]
+    },
+    {
+      "id": "hull_024",
+      "obj": "collision/hull_024.obj",
+      "vertices": 436,
+      "faces": 868,
+      "volume_m3": 0.0002589785,
+      "center": [
+        0.123745,
+        -0.005147,
+        0.110532
+      ],
+      "extents": [
+        0.052192,
+        0.120368,
+        0.097894
+      ]
+    },
+    {
+      "id": "hull_025",
+      "obj": "collision/hull_025.obj",
+      "vertices": 237,
+      "faces": 470,
+      "volume_m3": 0.0002441009,
+      "center": [
+        -0.107461,
+        0.007107,
+        0.123328
+      ],
+      "extents": [
+        0.038241,
+        0.111284,
+        0.084614
+      ]
+    }
+  ],
+  "collision_compound_glb": "collision/collision_compound.glb",
+  "total_hulls": 26,
+  "total_triangles": 14164,
+  "source_volume_m3": 0.0097013912,
+  "source_volume_method": "filled_voxel_estimate",
+  "mesh_watertight": false,
+  "collision_hull_volume_sum_m3": 0.0103873515,
+  "volume_expansion_ratio": 0.0707,
+  "collision_volume_method": "hull_volume_sum",
+  "parameters": {
+    "threshold": 0.08,
+    "max_convex_hull": -1,
+    "resolution": 500
+  },
+  "duration_s": 51.61
+}

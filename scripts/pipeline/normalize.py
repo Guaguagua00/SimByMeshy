@@ -16,7 +16,6 @@ from .common import (
     fail,
     job_dir,
     read_json,
-    stage_config,
     succeed,
 )
 from .glb_ops import bake_glb, compose_4x4, yup_to_zup
@@ -31,10 +30,10 @@ def trimesh_report(obj_path: Path) -> dict:
         "watertight": bool(mesh.is_watertight),
     }
     if mesh.is_watertight and mesh.volume > 0:
-        report["volume_m3"] = float(mesh.volume)
+        report["volume_units3"] = float(mesh.volume)
     else:
-        report["volume_m3"] = None
-    report["surface_area_m2"] = float(mesh.area)
+        report["volume_units3"] = None
+    report["surface_area_units2"] = float(mesh.area)
     return report
 
 
@@ -48,15 +47,18 @@ def load_world_mesh(path: Path) -> trimesh.Trimesh:
 
 def main() -> None:
     job = job_dir()
-    cfg = stage_config(job)
     meshy = read_json(job / "meshy.json")
     glb_in = Path(meshy["artifacts"]["glb"])
+    processing_in = Path(meshy["artifacts"].get("obj") or glb_in)
     if not glb_in.exists():
         fail("normalize", f"meshy glb not found: {glb_in}")
 
     start = time.monotonic()
     try:
-        merged = load_world_mesh(glb_in)
+        # Prefer Meshy's geometry-only OBJ for analysis. Converting a textured
+        # GLB scene with trimesh may deepcopy decoded multi-megapixel textures
+        # and exhaust memory before normalization even starts.
+        merged = load_world_mesh(processing_in)
         R = yup_to_zup()
         v_rot = np.asarray(merged.vertices, dtype=float) @ R.T
         lo = v_rot.min(axis=0)
@@ -73,7 +75,8 @@ def main() -> None:
     obj_out = normalized_dir / "processing.obj"
     try:
         bake_glb(str(glb_in), str(glb_out), M)
-        baked = load_world_mesh(glb_out)
+        baked = merged.copy()
+        baked.apply_transform(M)
         baked.export(str(obj_out))
     except Exception as e:  # noqa: BLE001
         fail("normalize", f"failed to bake normalized GLB: {e}")

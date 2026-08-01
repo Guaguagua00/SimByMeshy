@@ -1,0 +1,157 @@
+{
+  "stage": "coacd",
+  "ok": true,
+  "collision_hulls": [
+    {
+      "id": "hull_000",
+      "obj": "collision/hull_000.obj",
+      "vertices": 349,
+      "faces": 694,
+      "volume_m3": 0.0001234052,
+      "center": [
+        -0.072862,
+        0.041988,
+        0.031606
+      ],
+      "extents": [
+        0.093195,
+        0.030977,
+        0.062165
+      ]
+    },
+    {
+      "id": "hull_001",
+      "obj": "collision/hull_001.obj",
+      "vertices": 531,
+      "faces": 1058,
+      "volume_m3": 0.0004731207,
+      "center": [
+        0.002462,
+        2.2e-05,
+        0.043084
+      ],
+      "extents": [
+        0.068449,
+        0.115859,
+        0.074045
+      ]
+    },
+    {
+      "id": "hull_002",
+      "obj": "collision/hull_002.obj",
+      "vertices": 225,
+      "faces": 446,
+      "volume_m3": 0.0001454122,
+      "center": [
+        0.107122,
+        -1.7e-05,
+        0.037869
+      ],
+      "extents": [
+        0.035273,
+        0.113051,
+        0.051669
+      ]
+    },
+    {
+      "id": "hull_003",
+      "obj": "collision/hull_003.obj",
+      "vertices": 331,
+      "faces": 658,
+      "volume_m3": 0.0002333164,
+      "center": [
+        -0.07404,
+        -0.00191,
+        0.033982
+      ],
+      "extents": [
+        0.093769,
+        0.058721,
+        0.052947
+      ]
+    },
+    {
+      "id": "hull_004",
+      "obj": "collision/hull_004.obj",
+      "vertices": 340,
+      "faces": 676,
+      "volume_m3": 0.0001064443,
+      "center": [
+        -0.072667,
+        -0.043864,
+        0.03154
+      ],
+      "extents": [
+        0.092773,
+        0.027069,
+        0.062331
+      ]
+    },
+    {
+      "id": "hull_005",
+      "obj": "collision/hull_005.obj",
+      "vertices": 163,
+      "faces": 322,
+      "volume_m3": 0.0002293363,
+      "center": [
+        0.061848,
+        -0.001552,
+        0.042599
+      ],
+      "extents": [
+        0.055671,
+        0.065994,
+        0.072741
+      ]
+    },
+    {
+      "id": "hull_006",
+      "obj": "collision/hull_006.obj",
+      "vertices": 240,
+      "faces": 476,
+      "volume_m3": 7.47924e-05,
+      "center": [
+        0.063105,
+        -0.04536,
+        0.033969
+      ],
+      "extents": [
+        0.055677,
+        0.02452,
+        0.081098
+      ]
+    },
+    {
+      "id": "hull_007",
+      "obj": "collision/hull_007.obj",
+      "vertices": 230,
+      "faces": 456,
+      "volume_m3": 8.54385e-05,
+      "center": [
+        0.062962,
+        0.043857,
+        0.034742
+      ],
+      "extents": [
+        0.055677,
+        0.027419,
+        0.082154
+      ]
+    }
+  ],
+  "collision_compound_glb": "collision/collision_compound.glb",
+  "total_hulls": 8,
+  "total_triangles": 4786,
+  "source_volume_m3": 0.0013286279,
+  "source_volume_method": "filled_voxel_estimate",
+  "mesh_watertight": false,
+  "collision_hull_volume_sum_m3": 0.001471266,
+  "volume_expansion_ratio": 0.1074,
+  "collision_volume_method": "hull_volume_sum",
+  "parameters": {
+    "threshold": 0.08,
+    "max_convex_hull": -1,
+    "resolution": 500
+  },
+  "duration_s": 20.83
+}

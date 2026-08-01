@@ -3,7 +3,7 @@ import type { Job } from "../types.js";
 const STAGE_LABELS: Record<string, string> = {
   CREATED: "Queued",
   PROMPT_APPENDING: "Building prompt constraints",
-  IMAGE_GENERATING: "Generating source image (Z-Image)",
+  IMAGE_GENERATING: "Generating source views",
   MODEL_GENERATING: "Generating 3D model (Meshy)",
   GEOMETRY_NORMALIZING: "Normalizing mesh coordinates",
   MULTIVIEW_RENDERING: "Rendering multi-view images",

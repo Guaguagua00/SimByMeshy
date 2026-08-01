@@ -7,13 +7,13 @@ describe("appendPrompt", () => {
   it("preserves the original prompt and appends deterministic constraints", () => {
     const result = appendPrompt("white ceramic mug");
     expect(result.startsWith("white ceramic mug,")).toBe(true);
-    expect(result).toContain("Angled 3D view of one white ceramic mug");
+    expect(result).toContain("single isolated object: white ceramic mug");
   });
 
   it("uses objectName when provided separately", () => {
     const result = appendPrompt("a nice white mug with a curved handle", "white ceramic mug");
     expect(result.startsWith("a nice white mug with a curved handle,")).toBe(true);
-    expect(result).toContain("Angled 3D view of one white ceramic mug");
+    expect(result).toContain("single isolated object: white ceramic mug");
     /* The full original prompt should be preserved */
     expect(result).toContain("curved handle");
   });
@@ -44,7 +44,7 @@ describe("buildDemoAsset", () => {
 
   it("computes mass from volume and density", () => {
     const asset = buildDemoAsset("test-2", "mug");
-    const expectedMass = asset.geometry.coacdUnionVolumeM3 * asset.physics.effectiveDensityKgM3;
+    const expectedMass = asset.geometry.collisionHullVolumeSumM3 * asset.physics.effectiveDensityKgM3;
     expect(asset.physics.massKg).toBeCloseTo(expectedMass, 5);
   });
 

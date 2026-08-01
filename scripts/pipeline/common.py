@@ -86,6 +86,8 @@ def http_request(
     data = json.dumps(body).encode() if body is not None else None
     for attempt in range(retries):
         req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Connection", "close")
+        req.add_header("User-Agent", "SimByMeshy/0.1")
         for k, v in (headers or {}).items():
             req.add_header(k, v)
         if data is not None and "Content-Type" not in req.headers:

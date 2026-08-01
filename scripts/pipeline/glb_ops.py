@@ -30,8 +30,8 @@ def compose_4x4(linear: np.ndarray, translation: np.ndarray) -> np.ndarray:
 
 
 def yup_to_zup() -> np.ndarray:
-    """glTF Y-up -> canonical Z-up (matching Blender's -90 deg X import)."""
-    return rot_x(-90)
+    """glTF Y-up -> canonical Z-up: source +Y maps to canonical +Z."""
+    return rot_x(90)
 
 
 def _glb_bytes(gltf: pygltflib.GLTF2) -> bytearray:

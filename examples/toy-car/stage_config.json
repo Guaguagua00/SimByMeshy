@@ -1,0 +1,104 @@
+{
+  "job_id": "948e69f7-2b2d-4efb-a299-5308c130da37",
+  "prompt": "一个玩具汽车",
+  "final_prompt": "一个玩具汽车, Consistent multi-view reference of a single isolated object: 一个玩具汽车. Keep exactly the same shape, proportions, parts, and surface pattern in every view. Show the complete upright object, centered, with no cropping or occlusion. Simple coherent geometry, no duplicate parts, no floating fragments, no pedestal, no platform, and no ground or background geometry. Painted or printed decoration must remain a flat surface texture rather than raised geometry.",
+  "object_name": "一个玩具汽车",
+  "source_mode": "meshy-multiview",
+  "modscope": {
+    "base_url": "https://api-inference.modelscope.cn",
+    "z_image_model": "Tongyi-MAI/Z-Image",
+    "qwen_vl_model": "Qwen/Qwen3-VL-8B-Instruct"
+  },
+  "meshy": {
+    "base_url": "https://api.meshy.ai",
+    "ai_model": "latest",
+    "image_model": "nano-banana-2",
+    "enable_pbr": true,
+    "should_remesh": true,
+    "topology": "triangle",
+    "target_polycount": 20000
+  },
+  "materials": [
+    {
+      "id": "ceramic.glazed",
+      "name": "glazed ceramic"
+    },
+    {
+      "id": "ceramic.unfired",
+      "name": "earthenware ceramic"
+    },
+    {
+      "id": "plastic.matte",
+      "name": "matte plastic"
+    },
+    {
+      "id": "plastic.hard",
+      "name": "hard plastic (ABS)"
+    },
+    {
+      "id": "rubber.general",
+      "name": "rubber"
+    },
+    {
+      "id": "wood.generic",
+      "name": "wood"
+    },
+    {
+      "id": "wood.hard",
+      "name": "hardwood"
+    },
+    {
+      "id": "glass.clear",
+      "name": "clear glass"
+    },
+    {
+      "id": "metal.steel",
+      "name": "steel"
+    },
+    {
+      "id": "metal.aluminum",
+      "name": "aluminium"
+    },
+    {
+      "id": "fruit.apple",
+      "name": "apple fruit"
+    },
+    {
+      "id": "fruit.citrus",
+      "name": "citrus fruit"
+    },
+    {
+      "id": "cloth.fabric",
+      "name": "fabric"
+    },
+    {
+      "id": "concrete",
+      "name": "concrete"
+    },
+    {
+      "id": "stone.generic",
+      "name": "stone"
+    },
+    {
+      "id": "cardboard",
+      "name": "cardboard"
+    }
+  ],
+  "asset_name": "toy_car",
+  "coacd": {
+    "target_faces": 40000,
+    "threshold": 0.08,
+    "resolution": 500,
+    "preprocess_resolution": 30,
+    "mcts_iterations": 50,
+    "max_ch_vertex": 128
+  },
+  "max_hulls": 32,
+  "counter_material": "concrete.default",
+  "density_kg_m3": 1100,
+  "static_friction": 0.5,
+  "dynamic_friction": 0.4,
+  "restitution": 0.3,
+  "torsional_friction": 0.005,
+  "rolling_friction": 0.0001
+}

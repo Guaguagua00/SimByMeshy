@@ -7,7 +7,15 @@ import { runLivePipeline } from "./live-pipeline.js";
 import type { Job, JobStatus } from "./types.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
-const ARTIFACT_DIR = path.resolve(REPO_ROOT, process.env.ARTIFACT_DIR ?? "./artifacts");
+const EXAMPLES_DIR = path.join(REPO_ROOT, "examples");
+
+/** Resolved lazily: `process.env` is not populated until server.ts runs
+ *  `dotenv.config()` in its module body, which happens AFTER this module is
+ *  imported (ESM evaluates dependencies first). Reading it at module load would
+ *  always fall back to "./artifacts" and ignore the .env value. */
+function artifactDir(): string {
+  return path.resolve(REPO_ROOT, process.env.ARTIFACT_DIR ?? "./artifacts");
+}
 
 const demoStages: Array<[JobStatus, number, string]> = [
   ["PROMPT_APPENDING", 5, "Appending deterministic reconstruction constraints"],
@@ -17,12 +25,46 @@ const demoStages: Array<[JobStatus, number, string]> = [
   ["MULTIVIEW_RENDERING", 53, "Rendering standard camera views"],
   ["SCALE_MATERIAL_INFERRING", 64, "Estimating real scale and material with Qwen-VL"],
   ["GEOMETRY_SCALING", 72, "Applying the metric scale"],
-  ["COLLISION_BUILDING", 82, "Decomposing collision hulls and computing union volume"],
-  ["PHYSICS_RESOLVING", 89, "Computing mass and inertia from hull union volume"],
+  ["COLLISION_BUILDING", 82, "Decomposing collision hulls and measuring hull-volume sum"],
+  ["PHYSICS_RESOLVING", 89, "Computing mass and inertia from collision volume"],
   ["EXPORTING", 94, "Writing MJCF and OpenUSD packages"],
   ["VALIDATING", 98, "Running asset validation"],
   ["SUCCEEDED", 100, "Simulation-ready asset completed"],
 ];
+
+const TERMINAL_STATUSES = new Set<JobStatus>(["SUCCEEDED", "FAILED", "CANCELLED"]);
+const RUN_LOCK_STALE_MS = 2 * 60 * 1000;
+
+async function acquireRunLock(jobId: string): Promise<(() => Promise<void>) | null> {
+  const dir = path.join(artifactDir(), jobId);
+  const lockPath = path.join(dir, ".pipeline.lock");
+  await fs.mkdir(dir, { recursive: true });
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const handle = await fs.open(lockPath, "wx");
+      await handle.writeFile(
+        JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() }),
+      );
+      const heartbeat = setInterval(() => {
+        const now = new Date();
+        void fs.utimes(lockPath, now, now).catch(() => undefined);
+      }, 30_000);
+      return async () => {
+        clearInterval(heartbeat);
+        await handle.close().catch(() => undefined);
+        await fs.unlink(lockPath).catch(() => undefined);
+      };
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== "EEXIST") throw err;
+      const stat = await fs.stat(lockPath).catch(() => null);
+      if (!stat || Date.now() - stat.mtimeMs <= RUN_LOCK_STALE_MS) return null;
+      await fs.unlink(lockPath).catch(() => undefined);
+    }
+  }
+  return null;
+}
 
 function pipelineMode(): string {
   return process.env.PIPELINE_MODE ?? "live";
@@ -30,10 +72,13 @@ function pipelineMode(): string {
 
 export class JobStore extends EventEmitter {
   private jobs = new Map<string, Job>();
+  private running = new Set<string>();
+  private persistQueues = new Map<string, Promise<void>>();
 
   constructor() {
     super();
     if (pipelineMode() === "live") void this.loadPersisted();
+    void this.loadExamples();
   }
 
   create(prompt: string): Job {
@@ -71,16 +116,35 @@ export class JobStore extends EventEmitter {
     return job;
   }
 
-  /** Load completed jobs from disk so completed assets survive server restarts. */
+  resume(id: string) {
+    const job = this.jobs.get(id);
+    if (!job || this.running.has(id) || job.status === "SUCCEEDED") return job;
+    delete job.error;
+    this.update(job, job.status, job.progress, "Resuming from saved stage checkpoints");
+    void this.run(job);
+    return job;
+  }
+
+  /** Load persisted jobs and resume interrupted live pipelines from stage checkpoints. */
   private async loadPersisted(): Promise<void> {
     try {
-      const entries = await fs.readdir(ARTIFACT_DIR, { withFileTypes: true });
+      const entries = await fs.readdir(artifactDir(), { withFileTypes: true });
       for (const entry of entries) {
         if (!entry.isDirectory()) continue;
         try {
-          const raw = await fs.readFile(path.join(ARTIFACT_DIR, entry.name, "job.json"), "utf-8");
+          const raw = await fs.readFile(path.join(artifactDir(), entry.name, "job.json"), "utf-8");
           const job = JSON.parse(raw) as Job;
-          if (job?.id) this.jobs.set(job.id, job);
+          if (job?.id) {
+            this.jobs.set(job.id, job);
+            if (!TERMINAL_STATUSES.has(job.status)) {
+              Object.assign(job, {
+                stageMessage: "Resuming interrupted pipeline",
+                updatedAt: new Date().toISOString(),
+              });
+              this.persist(job);
+              void this.run(job);
+            }
+          }
         } catch {
           /* not a job directory */
         }
@@ -90,14 +154,57 @@ export class JobStore extends EventEmitter {
     }
   }
 
+  private async loadExamples(): Promise<void> {
+    try {
+      const entries = await fs.readdir(EXAMPLES_DIR, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        try {
+          const raw = await fs.readFile(path.join(EXAMPLES_DIR, entry.name, "job.json"), "utf-8");
+          const job = JSON.parse(raw) as Job;
+          job.id = `example:${entry.name}`;
+          job.isExample = true;
+          job.exampleSlug = entry.name;
+          if (job.asset) {
+            job.asset.assetId = `example_${entry.name}`;
+            const validation = JSON.parse(
+              await fs.readFile(path.join(EXAMPLES_DIR, entry.name, "validate.json"), "utf-8"),
+            ) as {
+              status: "PASS" | "WARN" | "FAIL";
+              passed: number;
+              failed: number;
+              warnings: number;
+            };
+            job.asset.validation = validation;
+          }
+          this.jobs.set(job.id, job);
+        } catch {
+          /* not a valid example directory */
+        }
+      }
+    } catch {
+      /* examples are optional in custom deployments */
+    }
+  }
+
   private persist(job: Job): void {
     if (pipelineMode() !== "live") return;
-    void fs
-      .mkdir(path.join(ARTIFACT_DIR, job.id), { recursive: true })
-      .then(() => fs.writeFile(path.join(ARTIFACT_DIR, job.id, "job.json"), JSON.stringify(job), "utf-8"))
+    // Snapshot before asynchronous filesystem work; the pipeline mutates the
+    // same Job object as it advances to the next stage.
+    const serialized = JSON.stringify(job);
+    const previous = this.persistQueues.get(job.id) ?? Promise.resolve();
+    const queued = previous
       .catch(() => {
-        /* persistence is best-effort */
+        /* keep later snapshots writable after an earlier best-effort failure */
+      })
+      .then(async () => {
+        await fs.mkdir(path.join(artifactDir(), job.id), { recursive: true });
+        await fs.writeFile(path.join(artifactDir(), job.id, "job.json"), serialized, "utf-8");
       });
+    this.persistQueues.set(job.id, queued);
+    void queued.catch(() => {
+      /* persistence is best-effort */
+    });
   }
 
   private update(job: Job, status: JobStatus, progress: number, stageMessage: string) {
@@ -107,8 +214,20 @@ export class JobStore extends EventEmitter {
   }
 
   private async run(job: Job) {
+    if (this.running.has(job.id)) return;
+    this.running.add(job.id);
+    let releaseLock: (() => Promise<void>) | null = null;
     const mode = pipelineMode();
     try {
+      if (mode === "live") {
+        releaseLock = await acquireRunLock(job.id);
+        if (!releaseLock) {
+          if (!TERMINAL_STATUSES.has(job.status)) {
+            setTimeout(() => void this.run(job), RUN_LOCK_STALE_MS + 5_000);
+          }
+          return;
+        }
+      }
       if (mode === "demo") {
         for (const [status, progress, message] of demoStages) {
           if (job.status === "CANCELLED") return;
@@ -133,6 +252,9 @@ export class JobStore extends EventEmitter {
       job.error = message;
       this.persist(job);
       this.emit(`job:${job.id}`, job);
+    } finally {
+      if (releaseLock) await releaseLock();
+      this.running.delete(job.id);
     }
   }
 }

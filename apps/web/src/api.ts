@@ -3,7 +3,7 @@ import type { Job, ViewerManifest } from "./types.js";
 const BASE = "/api/v1";
 
 export async function getJobs(): Promise<Job[]> {
-  const res = await fetch(`${BASE}/jobs`);
+  const res = await fetch(`${BASE}/jobs`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Failed to fetch jobs: ${res.statusText}`);
   return res.json();
 }
@@ -22,7 +22,7 @@ export async function createJob(prompt: string): Promise<Job> {
 }
 
 export async function getJob(id: string): Promise<Job> {
-  const res = await fetch(`${BASE}/jobs/${encodeURIComponent(id)}`);
+  const res = await fetch(`${BASE}/jobs/${encodeURIComponent(id)}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Job not found`);
   return res.json();
 }
@@ -36,7 +36,9 @@ export async function cancelJob(id: string): Promise<Job> {
 }
 
 export async function getViewerManifest(jobId: string): Promise<ViewerManifest> {
-  const res = await fetch(`${BASE}/jobs/${encodeURIComponent(jobId)}/viewer-manifest`);
+  const res = await fetch(`${BASE}/jobs/${encodeURIComponent(jobId)}/viewer-manifest`, {
+    cache: "no-store",
+  });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error((body as { error?: string }).error ?? "Failed to load viewer manifest");

@@ -21,7 +21,78 @@ function statusChip(status: string): { color: string; label: string } {
 }
 
 export function HistoryList({ jobs, activeId, onSelect }: Props) {
-  const sorted = [...jobs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const examples = jobs
+    .filter((job) => job.isExample)
+    .sort((a, b) => a.prompt.localeCompare(b.prompt));
+  const history = jobs
+    .filter((job) => !job.isExample)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  const renderJob = (job: Job) => {
+    const chip = statusChip(job.status);
+    const active = job.id === activeId;
+    return (
+      <button
+        key={job.id}
+        onClick={() => onSelect(job)}
+        style={{
+          width: "100%",
+          display: "block",
+          textAlign: "left",
+          padding: "10px 12px",
+          border: "none",
+          borderBottom: "1px solid #161b22",
+          background: active ? "#161b22" : "transparent",
+          cursor: "pointer",
+        }}
+      >
+        <div
+          style={{
+            fontSize: 12,
+            color: "#c9d1d9",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            marginBottom: 3,
+          }}
+        >
+          {job.prompt}
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ fontSize: 10, color: job.isExample ? "#a371f7" : chip.color }}>
+            {job.isExample ? "EXAMPLE" : chip.label}
+          </span>
+          {!job.isExample && (
+            <span style={{ fontSize: 10, color: "#8b949e" }}>
+              {new Date(job.createdAt).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
+          )}
+        </div>
+      </button>
+    );
+  };
+
+  const heading = (title: string, count: number, borderTop = false) => (
+    <div
+      style={{
+        padding: "10px 12px",
+        fontSize: 12,
+        fontWeight: 600,
+        color: "#f0f6fc",
+        borderTop: borderTop ? "1px solid #21262d" : undefined,
+        borderBottom: "1px solid #21262d",
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+      }}
+    >
+      {title}
+      <span style={{ color: "#8b949e", fontWeight: 400 }}>{count}</span>
+    </div>
+  );
 
   return (
     <aside
@@ -35,69 +106,16 @@ export function HistoryList({ jobs, activeId, onSelect }: Props) {
         overflow: "hidden",
       }}
     >
-      <div
-        style={{
-          padding: "10px 12px",
-          fontSize: 12,
-          fontWeight: 600,
-          color: "#f0f6fc",
-          borderBottom: "1px solid #21262d",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        History
-        <span style={{ color: "#8b949e", fontWeight: 400 }}>{sorted.length}</span>
-      </div>
+      {heading("Examples", examples.length)}
       <div style={{ flex: 1, overflowY: "auto" }}>
-        {sorted.length === 0 && (
+        {examples.map(renderJob)}
+        {heading("History", history.length, true)}
+        {history.length === 0 && (
           <p style={{ padding: 12, fontSize: 11, color: "#8b949e" }}>
             No jobs yet. Submit a prompt to generate your first asset.
           </p>
         )}
-        {sorted.map((job) => {
-          const chip = statusChip(job.status);
-          const active = job.id === activeId;
-          return (
-            <button
-              key={job.id}
-              onClick={() => onSelect(job)}
-              style={{
-                width: "100%",
-                display: "block",
-                textAlign: "left",
-                padding: "10px 12px",
-                border: "none",
-                borderBottom: "1px solid #161b22",
-                background: active ? "#161b22" : "transparent",
-                cursor: "pointer",
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 12,
-                  color: "#c9d1d9",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  marginBottom: 3,
-                }}
-              >
-                {job.prompt}
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 10, color: chip.color }}>{chip.label}</span>
-                <span style={{ fontSize: 10, color: "#8b949e" }}>
-                  {new Date(job.createdAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
-              </div>
-            </button>
-          );
-        })}
+        {history.map(renderJob)}
       </div>
     </aside>
   );

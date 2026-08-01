@@ -1,0 +1,34 @@
+{
+  "stage": "scale",
+  "ok": true,
+  "meshy_bbox_raw": [
+    0.952578,
+    1.078796,
+    1.899141
+  ],
+  "estimated_real_dimensions": {
+    "x": 0.5,
+    "y": 0.9,
+    "z": 0.45
+  },
+  "per_axis_ratios": [
+    0.524891,
+    0.834263,
+    0.236949
+  ],
+  "uniform_scale": 0.5248914,
+  "source": "qwen_vl_estimate",
+  "confidence": 0.95,
+  "scaled_glb": "E:\\meshy_interview\\artifacts\\80ebafb4-a89a-4232-8f14-6a2209c7198e\\scaled\\model.glb",
+  "scaled_obj": "E:\\meshy_interview\\artifacts\\80ebafb4-a89a-4232-8f14-6a2209c7198e\\scaled\\processing.obj",
+  "scaled_bbox": [
+    0.5,
+    0.566251,
+    0.996843
+  ],
+  "surface_area_m2": 1.2898337744,
+  "warnings": [
+    "axis scale ratios differ by 3.52x; using uniform scale 0.524891"
+  ],
+  "duration_s": 0.23
+}

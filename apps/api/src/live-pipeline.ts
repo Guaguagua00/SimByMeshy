@@ -22,28 +22,97 @@ export interface StageDef {
 }
 
 export const LIVE_STAGES: StageDef[] = [
-  { status: "PROMPT_APPENDING", progress: 5, message: "Appending deterministic reconstruction constraints" },
-  { status: "IMAGE_GENERATING", progress: 16, message: "Generating the source image (ModelScope Z-Image)", module: "zimage" },
-  { status: "MODEL_GENERATING", progress: 32, message: "Generating the textured 3D model (Meshy)", module: "meshy" },
-  { status: "GEOMETRY_NORMALIZING", progress: 43, message: "Normalizing mesh coordinates and topology", module: "normalize" },
-  { status: "MULTIVIEW_RENDERING", progress: 53, message: "Rendering standard camera views", module: "render" },
-  { status: "SCALE_MATERIAL_INFERRING", progress: 64, message: "Estimating real scale and material with Qwen-VL", module: "infer" },
-  { status: "GEOMETRY_SCALING", progress: 72, message: "Applying the metric scale", module: "scale" },
-  { status: "COLLISION_BUILDING", progress: 82, message: "Decomposing collision hulls and computing union volume", module: "coacd" },
-  { status: "PHYSICS_RESOLVING", progress: 89, message: "Computing mass and inertia from hull union volume", module: "physics" },
-  { status: "EXPORTING", progress: 94, message: "Writing MJCF and OpenUSD packages", module: "export" },
+  {
+    status: "PROMPT_APPENDING",
+    progress: 5,
+    message: "Appending deterministic reconstruction constraints",
+  },
+  {
+    status: "IMAGE_GENERATING",
+    progress: 16,
+    message: "Generating consistent multi-view images (Meshy)",
+    module: "meshy_multiview",
+  },
+  {
+    status: "MODEL_GENERATING",
+    progress: 32,
+    message: "Reconstructing the multi-view 3D model (Meshy)",
+    module: "meshy",
+  },
+  {
+    status: "GEOMETRY_NORMALIZING",
+    progress: 43,
+    message: "Normalizing mesh coordinates and topology",
+    module: "normalize",
+  },
+  {
+    status: "MULTIVIEW_RENDERING",
+    progress: 53,
+    message: "Rendering standard camera views",
+    module: "render",
+  },
+  {
+    status: "SCALE_MATERIAL_INFERRING",
+    progress: 64,
+    message: "Estimating real scale and material with Qwen-VL",
+    module: "infer",
+  },
+  {
+    status: "GEOMETRY_SCALING",
+    progress: 72,
+    message: "Applying the metric scale",
+    module: "scale",
+  },
+  {
+    status: "COLLISION_BUILDING",
+    progress: 82,
+    message: "Decomposing collision hulls and measuring hull-volume sum",
+    module: "coacd",
+  },
+  {
+    status: "PHYSICS_RESOLVING",
+    progress: 89,
+    message: "Computing mass and inertia from collision volume",
+    module: "physics",
+  },
+  {
+    status: "EXPORTING",
+    progress: 94,
+    message: "Writing MJCF and OpenUSD packages",
+    module: "export",
+  },
   { status: "VALIDATING", progress: 98, message: "Running asset validation", module: "validate" },
   { status: "SUCCEEDED", progress: 100, message: "Simulation-ready asset completed" },
 ];
 
 const HULL_COLORS = [
-  "#6f5cff", "#00d6b9", "#ffba49", "#f264ff", "#39ddff", "#ff7a45",
-  "#3fb950", "#e5534b", "#a371f7", "#79c0ff", "#d29922", "#f778ba",
+  "#6f5cff",
+  "#00d6b9",
+  "#ffba49",
+  "#f264ff",
+  "#39ddff",
+  "#ff7a45",
+  "#3fb950",
+  "#e5534b",
+  "#a371f7",
+  "#79c0ff",
+  "#d29922",
+  "#f778ba",
 ];
 
 /** Which path produces the source image before Meshy Image-to-3D. */
-function sourceImageMode(): "zimage" | "meshy-text" {
-  return process.env.SOURCE_IMAGE_MODE === "meshy-text" ? "meshy-text" : "zimage";
+function sourceImageMode(): "zimage" | "meshy-text" | "meshy-multiview" {
+  const configured = process.env.SOURCE_IMAGE_MODE;
+  if (configured === "zimage" || configured === "meshy-text") return configured;
+  return "meshy-multiview";
+}
+
+/** Parse an env var as a positive number, falling back to `def` on anything
+ *  malformed (e.g. `MESHY_TARGET_POLYCOUNT=abc` must not become NaN downstream). */
+function envInt(name: string, def: number): number {
+  const raw = process.env[name];
+  const parsed = Number(raw);
+  return raw !== undefined && Number.isFinite(parsed) && parsed > 0 ? parsed : def;
 }
 
 function sanitizeAssetName(name: string): string {
@@ -67,9 +136,17 @@ interface StageConfig {
   prompt: string;
   final_prompt: string;
   object_name: string;
-  source_mode: "zimage" | "meshy-text";
+  source_mode: "zimage" | "meshy-text" | "meshy-multiview";
   modscope: { base_url: string; z_image_model: string; qwen_vl_model: string };
-  meshy: { base_url: string; ai_model: string; enable_pbr: boolean; should_remesh: boolean; topology: string };
+  meshy: {
+    base_url: string;
+    ai_model: string;
+    image_model: string;
+    enable_pbr: boolean;
+    should_remesh: boolean;
+    topology: string;
+    target_polycount: number;
+  };
   materials: Array<{ id: string; name: string }>;
   asset_name: string;
   coacd: Record<string, number>;
@@ -102,21 +179,24 @@ function baseStageConfig(job: Job): StageConfig {
     meshy: {
       base_url: process.env.MESHY_BASE_URL ?? "https://api.meshy.ai",
       ai_model: process.env.MESHY_AI_MODEL ?? "latest",
+      image_model: process.env.MESHY_IMAGE_MODEL ?? "nano-banana-2",
       enable_pbr: true,
-      should_remesh: false,
+      should_remesh: true,
       topology: "triangle",
+      target_polycount: envInt("MESHY_TARGET_POLYCOUNT", 20000),
     },
     materials: Object.values(MATERIAL_LIBRARY).map((m) => ({ id: m.id, name: m.name })),
     asset_name: sanitizeAssetName(job.prompt),
     coacd: {
       target_faces: 40000,
-      threshold: 0.08,
-      resolution: 500,
+      threshold: 0.05,
+      resolution: 2000,
       preprocess_resolution: 30,
-      mcts_iterations: 50,
+      mcts_iterations: 150,
       max_ch_vertex: 128,
+      max_convex_hull: 64,
     },
-    max_hulls: 32,
+    max_hulls: 64,
     counter_material: GROUND_MATERIAL,
   };
 }
@@ -151,6 +231,15 @@ function runStageModule(module: string, jobDir: string): Promise<void> {
 async function readStageJson<T>(jobDir: string, stage: string): Promise<T> {
   const raw = await fs.readFile(path.join(jobDir, `${stage}.json`), "utf-8");
   return JSON.parse(raw) as T;
+}
+
+async function stageCompleted(jobDir: string, stage: string): Promise<boolean> {
+  try {
+    const output = await readStageJson<{ ok?: boolean }>(jobDir, stage);
+    return output.ok === true;
+  } catch {
+    return false;
+  }
 }
 
 /* ── Material resolution after VLM infer ── */
@@ -200,28 +289,38 @@ async function resolveInferenceIntoConfig(jobDir: string, cfg: StageConfig): Pro
 
 interface ScaleOutput {
   scaled_bbox: [number, number, number];
+  surface_area_m2: number;
   confidence: number;
   source: string;
   warnings: string[];
 }
 interface NormalizeOutput {
   geometry: {
-    triangles: number; vertices: number; connected_components: number;
-    watertight: boolean; volume_m3: number | null; surface_area_m2: number | null;
+    triangles: number;
+    vertices: number;
+    connected_components: number;
+    watertight: boolean;
+    volume_units3: number | null;
+    surface_area_units2: number | null;
   };
   normalized_glb: string;
 }
 interface CoacdOutput {
   collision_hulls: Array<{
-    id: string; obj: string; vertices: number; faces: number;
-    volume_m3: number; center: number[]; extents: number[];
+    id: string;
+    obj: string;
+    vertices: number;
+    faces: number;
+    volume_m3: number;
+    center: number[];
+    extents: number[];
   }>;
   total_hulls: number;
   total_triangles: number;
   source_volume_m3: number | null;
-  coacd_union_volume_m3: number;
+  collision_hull_volume_sum_m3: number;
   volume_expansion_ratio: number | null;
-  union_method: string;
+  collision_volume_method: string;
 }
 interface PhysicsOutput {
   mass_kg: number;
@@ -238,6 +337,7 @@ interface ValidateOutput {
 }
 interface MeshyOutput {
   task_id: string;
+  source_image_task_id?: string;
   artifacts: { glb: string; obj: string | null };
   textures: string[];
 }
@@ -269,10 +369,7 @@ async function assembleAssetSpec(job: Job, jobDir: string, cfg: StageConfig): Pr
     };
   });
 
-  const warnings = [
-    ...(infer.warnings ?? []),
-    ...(scale.warnings ?? []),
-  ];
+  const warnings = [...(infer.warnings ?? []), ...(scale.warnings ?? [])];
 
   return {
     schemaVersion: "0.1",
@@ -292,11 +389,11 @@ async function assembleAssetSpec(job: Job, jobDir: string, cfg: StageConfig): Pr
       collisionHulls: coacd.total_hulls,
       collisionTriangles: coacd.total_triangles,
       sourceVolumeM3: coacd.source_volume_m3,
-      coacdUnionVolumeM3: coacd.coacd_union_volume_m3,
+      collisionHullVolumeSumM3: coacd.collision_hull_volume_sum_m3,
       volumeExpansionRatio: coacd.volume_expansion_ratio,
-      surfaceAreaM2: normalize.geometry.surface_area_m2,
+      surfaceAreaM2: scale.surface_area_m2,
       watertight: normalize.geometry.watertight,
-      unionMethod: coacd.union_method === "coacd_sum" ? "coacd_sum" : "coacd_sum",
+      collisionVolumeMethod: "hull_volume_sum",
     },
     physics: {
       massKg: physics.mass_kg,
@@ -329,10 +426,11 @@ async function assembleAssetSpec(job: Job, jobDir: string, cfg: StageConfig): Pr
       scale: scale.source,
       material: "ModelScope Qwen3-VL",
       density: `material-library@0.1:${materials[0]?.id ?? "unknown"}`,
-      volume: "CoACD hull union",
+      volume: "sum of CoACD hull volumes (not a Boolean union)",
       inertia: physics.inertia_source,
       pipelineMode: "live",
       meshyTaskId: meshy.task_id ?? "",
+      meshyMultiViewTaskId: meshy.source_image_task_id ?? "",
     },
     warnings,
   };
@@ -340,25 +438,75 @@ async function assembleAssetSpec(job: Job, jobDir: string, cfg: StageConfig): Pr
 
 /* ── Public runner ── */
 
-export async function runLivePipeline(
-  job: Job,
-  onUpdate: (job: Job) => void,
-): Promise<void> {
+/** Reassemble a persisted job after rerunning local geometry stages. */
+export async function refreshPersistedAsset(jobDir: string): Promise<Job> {
+  const jobPath = path.join(jobDir, "job.json");
+  const [jobRaw, cfgRaw] = await Promise.all([
+    fs.readFile(jobPath, "utf-8"),
+    fs.readFile(path.join(jobDir, "stage_config.json"), "utf-8"),
+  ]);
+  const job = JSON.parse(jobRaw) as Job;
+  const cfg = JSON.parse(cfgRaw) as StageConfig;
+  job.asset = await assembleAssetSpec(job, jobDir, cfg);
+  await fs.writeFile(jobPath, JSON.stringify(job), "utf-8");
+  return job;
+}
+
+export async function runLivePipeline(job: Job, onUpdate: (job: Job) => void): Promise<void> {
   const jobDir = jobDirFor(job.id);
   await fs.mkdir(jobDir, { recursive: true });
-  const cfg = baseStageConfig(job);
+  const freshCfg = baseStageConfig(job);
+  let cfg = freshCfg;
+  try {
+    const persisted = JSON.parse(
+      await fs.readFile(path.join(jobDir, "stage_config.json"), "utf-8"),
+    ) as Partial<StageConfig>;
+    cfg = {
+      ...freshCfg,
+      ...persisted,
+      job_id: job.id,
+      prompt: job.prompt,
+      final_prompt: job.finalPrompt,
+      modscope: { ...freshCfg.modscope, ...persisted.modscope },
+      meshy: { ...freshCfg.meshy, ...persisted.meshy },
+    };
+  } catch {
+    // New jobs do not have a persisted config yet.
+  }
   await writeStageConfig(jobDir, cfg);
 
-  // "meshy-text": send the prompt directly to Meshy text-to-3d, skipping the
-  // Z-Image stage (the zimage worker stays available for SOURCE_IMAGE_MODE=zimage).
-  const stages =
-    cfg.source_mode === "meshy-text"
-      ? LIVE_STAGES.filter((s) => s.module !== "zimage")
-      : LIVE_STAGES;
+  // Keep legacy source paths available, while native Meshy multi-view is the
+  // production default. Only the source-image stage differs between paths.
+  const stages = LIVE_STAGES.filter(
+    (s) => cfg.source_mode !== "meshy-text" || s.status !== "IMAGE_GENERATING",
+  ).map((s) =>
+    cfg.source_mode === "zimage" && s.status === "IMAGE_GENERATING"
+      ? { ...s, message: "Generating the source image (ModelScope Z-Image)", module: "zimage" }
+      : s,
+  );
 
   for (const stage of stages) {
     if (job.status === "CANCELLED") return;
-    Object.assign(job, { status: stage.status, progress: stage.progress, stageMessage: stage.message, updatedAt: new Date().toISOString() });
+
+    // Persisted stage outputs are checkpoints. On API/worker restart, skip every
+    // completed stage so paid provider tasks and expensive geometry work are not
+    // repeated. Restore inference-derived physics config before later stages.
+    if (stage.module && (await stageCompleted(jobDir, stage.module))) {
+      if (stage.module === "infer") {
+        await resolveInferenceIntoConfig(jobDir, cfg);
+      }
+      continue;
+    }
+
+    Object.assign(job, {
+      status: stage.status,
+      progress: stage.progress,
+      stageMessage: stage.message,
+      updatedAt: new Date().toISOString(),
+    });
+    // Publish stage entry before starting a long-running worker. Otherwise the
+    // UI keeps showing the preceding stage until this worker has completed.
+    onUpdate(job);
     if (stage.module) {
       await runStageModule(stage.module, jobDir);
       if (stage.module === "infer") {
@@ -370,6 +518,7 @@ export async function runLivePipeline(
     if (stage.status === "SUCCEEDED") {
       job.asset = await assembleAssetSpec(job, jobDir, cfg);
     }
+    job.updatedAt = new Date().toISOString();
     onUpdate(job);
   }
 }

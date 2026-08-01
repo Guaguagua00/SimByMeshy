@@ -1,0 +1,42 @@
+{
+  "stage": "infer",
+  "ok": true,
+  "object_category": "chair",
+  "dimensions_m": {
+    "x": 0.5,
+    "y": 0.9,
+    "z": 0.45
+  },
+  "dimension_range_m": {
+    "min_m": {
+      "x": 0.45,
+      "y": 0.8,
+      "z": 0.4
+    },
+    "max_m": {
+      "x": 0.55,
+      "y": 0.95,
+      "z": 0.5
+    }
+  },
+  "scale_confidence": 0.95,
+  "materials": [
+    {
+      "region": "entire chair",
+      "canonical_material_id": "wood.generic",
+      "fraction": 1.0,
+      "construction": "solid",
+      "estimated_thickness_m": null,
+      "visible_evidence": [
+        "wood grain visible on seat and backrest",
+        "natural wood color and texture",
+        "solid construction with no visible hollow parts"
+      ],
+      "confidence": 0.98
+    }
+  ],
+  "evidence": [],
+  "warnings": [],
+  "model": "Qwen/Qwen3-VL-8B-Instruct",
+  "duration_s": 4.56
+}

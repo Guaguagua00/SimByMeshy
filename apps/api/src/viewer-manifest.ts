@@ -20,6 +20,9 @@ export interface ViewerPhysics {
   densityKgM3: number;
   centerOfMassM: number[];
   inertia: number[];
+  staticFriction: number;
+  dynamicFriction: number;
+  restitution: number;
 }
 
 export interface ViewerManifest {
@@ -61,7 +64,7 @@ export async function buildViewerManifest(
     return JSON.parse(raw) as T;
   };
 
-  const [scale, coacd, physics, infer] = await Promise.all([
+  const [scale, coacd, physics, infer, config] = await Promise.all([
     readStage<{ scaled_bbox: number[]; confidence: number }>("scale"),
     readStage<{
       collision_hulls: Array<{
@@ -76,6 +79,11 @@ export async function buildViewerManifest(
       principal_inertia_kg_m2: number[];
     }>("physics"),
     readStage<{ object_category: string }>("infer"),
+    readStage<{
+      static_friction?: number;
+      dynamic_friction?: number;
+      restitution?: number;
+    }>("stage_config"),
   ]);
 
   const hulls: HullMeshData[] = [];
@@ -102,6 +110,9 @@ export async function buildViewerManifest(
       densityKgM3: physics.effective_density_kg_m3,
       centerOfMassM: physics.center_of_mass_m,
       inertia: physics.principal_inertia_kg_m2,
+      staticFriction: config.static_friction ?? 0.5,
+      dynamicFriction: config.dynamic_friction ?? 0.4,
+      restitution: config.restitution ?? 0.2,
     },
     visualModel: `${basePath}/scaled/model.glb`,
     collisionCompound: `${basePath}/${coacd.collision_compound_glb.replace(/\\/g, "/")}`,

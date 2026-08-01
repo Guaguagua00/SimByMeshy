@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import cors from "cors";
 import express from "express";
+import { spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -18,6 +19,13 @@ app.use(cors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:5173" }));
 app.use(express.json({ limit: "64kb" }));
 
 const ARTIFACT_DIR = path.resolve(REPO_ROOT, process.env.ARTIFACT_DIR ?? "./artifacts");
+const EXAMPLES_DIR = path.resolve(REPO_ROOT, "examples");
+
+function dataDirForJob(job: { id: string; isExample?: boolean; exampleSlug?: string }): string {
+  return job.isExample
+    ? path.join(EXAMPLES_DIR, job.exampleSlug ?? job.id.replace(/^example:/, ""))
+    : path.join(ARTIFACT_DIR, job.id);
+}
 
 function pipelineMode(): string {
   return process.env.PIPELINE_MODE ?? "live";
@@ -124,9 +132,7 @@ app.post("/api/v1/settings/keys", async (req, res) => {
 app.get("/api/v1/jobs", (_req, res) => res.json(jobs.list()));
 
 app.post("/api/v1/jobs", (req, res) => {
-  const parsed = z
-    .object({ prompt: z.string().trim().min(2).max(1000) })
-    .safeParse(req.body);
+  const parsed = z.object({ prompt: z.string().trim().min(2).max(1000) }).safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "A prompt between 2 and 1000 characters is required" });
   }
@@ -141,6 +147,11 @@ app.get("/api/v1/jobs/:id", (req, res) => {
 app.post("/api/v1/jobs/:id/cancel", (req, res) => {
   const job = jobs.cancel(req.params.id);
   return job ? res.json(job) : res.status(404).json({ error: "Job not found" });
+});
+
+app.post("/api/v1/jobs/:id/resume", (req, res) => {
+  const job = jobs.resume(req.params.id);
+  return job ? res.status(202).json(job) : res.status(404).json({ error: "Job not found" });
 });
 
 app.get("/api/v1/jobs/:id/events", (req, res) => {
@@ -164,7 +175,7 @@ app.get("/api/v1/jobs/:id/viewer-manifest", async (req, res) => {
     return res.status(409).json({ error: "Job not completed" });
   }
   try {
-    const jobDir = path.join(ARTIFACT_DIR, req.params.id);
+    const jobDir = dataDirForJob(job);
     const base = `/api/v1/jobs/${req.params.id}/files`;
     const manifest = await buildViewerManifest(req.params.id, jobDir, base);
     return res.json(manifest);
@@ -176,11 +187,15 @@ app.get("/api/v1/jobs/:id/viewer-manifest", async (req, res) => {
 
 /* Static artifact file serving (GLB, OBJ, textures, exports). */
 app.get("/api/v1/jobs/:id/files/*splat", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ error: "Job not found" });
   const raw = (req.params as unknown as { splat?: string | string[] }).splat;
   const fileRel = Array.isArray(raw) ? raw.join("/") : raw;
   if (!fileRel) return res.status(400).json({ error: "missing file path" });
-  const resolved = path.resolve(ARTIFACT_DIR, req.params.id, fileRel);
-  if (!resolved.startsWith(path.resolve(ARTIFACT_DIR))) {
+  const root = dataDirForJob(job);
+  const resolved = path.resolve(root, fileRel);
+  const relative = path.relative(root, resolved);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
     return res.status(400).json({ error: "invalid path" });
   }
   return res.sendFile(resolved, (err) => {
@@ -193,11 +208,44 @@ app.get("/api/v1/jobs/:id/exports/download", (req, res) => {
   const job = jobs.get(req.params.id);
   if (!job) return res.status(404).json({ error: "Job not found" });
   const format = req.query.format === "usd" ? "usd" : "mjcf";
-  const file = path.join(ARTIFACT_DIR, req.params.id, "export", format === "usd" ? "usd.zip" : "mjcf.zip");
+  const file = path.join(dataDirForJob(job), "export", format === "usd" ? "usd.zip" : "mjcf.zip");
   return res.sendFile(path.resolve(file), (err) => {
     if (err) res.status(404).json({ error: "export not found" });
   });
 });
 
-const port = Number(process.env.PORT ?? 8787);
-app.listen(port, () => console.log(`SimReady API listening on http://localhost:${port}`));
+const portRaw = Number(process.env.PORT ?? 8787);
+const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : 8787;
+app.listen(port, () => console.log(`SimByMeshy API listening on http://localhost:${port}`));
+
+/* Non-blocking self-check: the pipeline spawns `PYTHON_BIN` for every stage, so
+   a misconfigured interpreter (wrong env / missing packages) fails every job at
+   the first stage. Probe it once at startup and surface a clear warning. */
+{
+  const pythonBin = process.env.PYTHON_BIN ?? "python";
+  const check = spawn(
+    pythonBin,
+    ["-c", "import coacd,trimesh,pyvista,moderngl,mujoco,pxr", "print('ok')"],
+    {
+      cwd: REPO_ROOT,
+      env: { ...process.env, PYTHONPATH: path.resolve(REPO_ROOT, "scripts") },
+      windowsHide: true,
+    },
+  );
+  let out = "";
+  check.stdout.on("data", (d: Buffer) => (out += d.toString()));
+  check.on("error", (err) =>
+    console.warn(`[startup] PYTHON_BIN "${pythonBin}" cannot be launched: ${err.message}`),
+  );
+  check.on("close", (code) => {
+    if (code === 0 && out.includes("ok")) {
+      console.log(`[startup] PYTHON_BIN "${pythonBin}" has all pipeline deps`);
+    } else {
+      console.warn(
+        `[startup] PYTHON_BIN "${pythonBin}" did not pass the import check — ` +
+          "live jobs will fail at the first stage. Verify .env PYTHON_BIN points " +
+          "to the conda env created from requirements.txt.",
+      );
+    }
+  });
+}

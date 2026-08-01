@@ -1,6 +1,8 @@
 """Stage: generate the 3D model with Meshy.
 
-Two source modes (see stage_config `source_mode`):
+Three source modes (see stage_config `source_mode`):
+- "meshy-multiview": native Meshy Text-to-Image multi-view task passed to
+                     Multi-Image-to-3D (the production default).
 - "zimage"     : Meshy v1 image-to-3d from the Z-Image-generated `source_image.png`.
 - "meshy-text" : prompt sent directly to Meshy v2 text-to-3d (preview -> refine).
                  The preview image is saved as `source_image.png` for the VLM.
@@ -13,6 +15,7 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
+import sys
 import time
 
 from .common import (
@@ -43,7 +46,9 @@ def _post(cfg: dict, api_key: str, path: str, body: dict) -> str:
     base = cfg["meshy"]["base_url"]
     url = f"{base}{path}"
     headers = {"Authorization": f"Bearer {api_key}"}
-    resp = http_request("POST", url, headers=headers, body=body, timeout=120.0)
+    # Meshy does not document idempotency keys for task creation. An ambiguous
+    # POST retry can create a second billable task, so retry only GET polling.
+    resp = http_request("POST", url, headers=headers, body=body, timeout=120.0, retries=1)
     data = json_parse(resp)
     task_id = data.get("result")
     if not task_id:
@@ -61,15 +66,50 @@ def _get(cfg: dict, api_key: str, path: str) -> dict:
 
 def poll(cfg: dict, api_key: str, path: str) -> dict:
     start = time.monotonic()
+    last_network_error: Exception | None = None
     while time.monotonic() - start < MAX_POLL_S:
-        data = _get(cfg, api_key, path)
+        try:
+            data = _get(cfg, api_key, path)
+            last_network_error = None
+        except RuntimeError as exc:
+            last_network_error = exc
+            print(f"[meshy] transient polling error: {exc}", file=sys.stderr)
+            time.sleep(POLL_INTERVAL_S)
+            continue
         status = data.get("status")
         if status == "SUCCEEDED":
             return data
         if status in ("FAILED", "CANCELED"):
             fail("meshy", f"Meshy task {status}: {data.get('task_error')}")
         time.sleep(POLL_INTERVAL_S)
-    fail("meshy", f"Meshy task timed out after {MAX_POLL_S}s")
+    detail = f"; last network error: {last_network_error}" if last_network_error else ""
+    fail("meshy", f"Meshy task timed out after {MAX_POLL_S}s{detail}")
+
+
+def read_task_checkpoint(job, kind: str) -> dict | None:
+    path = job / "meshy_task.json"
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("kind") == kind and data.get("task_id"):
+            return data
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def write_task_checkpoint(job, kind: str, task_id: str, **extra: object) -> None:
+    path = job / "meshy_task.json"
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(
+        json.dumps(
+            {"kind": kind, "task_id": task_id, "created_at": time.time(), **extra},
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    tmp.replace(path)
 
 
 # ── Mode A: image-to-3d (original Z-Image path) ──
@@ -88,6 +128,40 @@ def submit_image_to_3d(cfg: dict, api_key: str, image_url: str) -> str:
 
 def poll_image_to_3d(cfg: dict, api_key: str, task_id: str) -> dict:
     return poll(cfg, api_key, f"/openapi/v1/image-to-3d/{task_id}")
+
+
+def run_multi_image_to_3d(cfg: dict, api_key: str, job) -> dict:
+    source = json.loads((job / "meshy_multiview.json").read_text(encoding="utf-8"))
+    source_task_id = source.get("task_id")
+    if not source_task_id:
+        fail("meshy", "meshy_multiview.json has no task_id")
+    body = {
+        "input_task_id": source_task_id,
+        "ai_model": cfg["meshy"].get("ai_model", "latest"),
+        "should_texture": True,
+        "enable_pbr": cfg["meshy"].get("enable_pbr", True),
+        "should_remesh": cfg["meshy"].get("should_remesh", False),
+        "topology": cfg["meshy"].get("topology", "triangle"),
+        "remove_lighting": True,
+        "target_formats": ["glb", "obj"],
+    }
+    if body["should_remesh"]:
+        body["target_polycount"] = int(cfg["meshy"].get("target_polycount", 20000))
+    checkpoint = read_task_checkpoint(job, "multi-image-to-3d")
+    if checkpoint:
+        task_id = checkpoint["task_id"]
+    else:
+        task_id = _post(cfg, api_key, "/openapi/v1/multi-image-to-3d", body)
+        write_task_checkpoint(
+            job,
+            "multi-image-to-3d",
+            task_id,
+            source_image_task_id=source_task_id,
+        )
+    data = poll(cfg, api_key, f"/openapi/v1/multi-image-to-3d/{task_id}")
+    data["task_id"] = task_id
+    data["source_image_task_id"] = source_task_id
+    return data
 
 
 # ── Mode B: text-to-3d (prompt direct to Meshy, preview -> refine) ──
@@ -150,6 +224,7 @@ def archive_results(job, data: dict) -> dict:
     return {
         "task_id": data.get("task_id", ""),
         "preview_task_id": data.get("preview_task_id"),
+        "source_image_task_id": data.get("source_image_task_id"),
         "model_urls": urls,
         "artifacts": {"glb": str(glb_path), "obj": str(obj_path) if obj_path else None},
         "textures": texture_paths,
@@ -167,7 +242,9 @@ def main() -> None:
     start = time.monotonic()
 
     source_mode = cfg.get("source_mode", "zimage")
-    if source_mode == "meshy-text":
+    if source_mode == "meshy-multiview":
+        data = run_multi_image_to_3d(cfg, api_key, job)
+    elif source_mode == "meshy-text":
         data = run_text_to_3d(cfg, api_key, job)
     else:
         image_path = job / "source_image.png"

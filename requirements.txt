@@ -1,0 +1,16 @@
+# Runtime and geometry pipeline dependencies, verified with CPython 3.10.
+coacd==1.0.11
+fast-simplification==0.1.13
+moderngl==5.12.0
+mujoco==3.11.0
+numpy==2.2.6
+pillow==12.3.0
+pygltflib==1.16.5
+pyvista==0.48.4
+scipy==1.15.3
+trimesh==4.12.2
+usd-core==26.8
+
+# Development and CI checks.
+pytest==8.4.1
+ruff==0.12.7

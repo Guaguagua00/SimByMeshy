@@ -12,7 +12,7 @@ from .common import (
     read_json,
     succeed,
 )
-from .gl_render import VIEWS, render_views
+from .gl_render import render_views
 
 
 def build_contact_sheet(view_dir: Path, names: list[str], out: Path) -> None:

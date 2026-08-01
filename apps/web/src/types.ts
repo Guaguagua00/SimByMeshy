@@ -1,4 +1,4 @@
-/* Shared types mirroring @simready/api */
+/* Shared types mirroring @sim-by-meshy/api */
 
 export type JobStatus =
   | "CREATED"
@@ -59,6 +59,9 @@ export interface ViewerManifest {
     densityKgM3: number;
     centerOfMassM: number[];
     inertia: number[];
+    staticFriction: number;
+    dynamicFriction: number;
+    restitution: number;
   };
   visualModel: string;
   collisionCompound: string;
@@ -79,11 +82,13 @@ export interface AssetSpec {
     collisionHulls: number;
     collisionTriangles: number;
     sourceVolumeM3: number;
-    coacdUnionVolumeM3: number;
+    collisionHullVolumeSumM3: number;
+    /** Compatibility for persisted jobs produced before the volume rename. */
+    coacdUnionVolumeM3?: number;
     volumeExpansionRatio: number;
     surfaceAreaM2: number;
     watertight: boolean;
-    unionMethod: "boolean" | "voxel" | "demo_analytic";
+    collisionVolumeMethod: "hull_volume_sum" | "demo_analytic";
   };
   physics: {
     massKg: number;
@@ -120,6 +125,8 @@ export interface Job {
   updatedAt: string;
   error?: string;
   asset?: AssetSpec;
+  isExample?: boolean;
+  exampleSlug?: string;
 }
 
 export interface KeysStatus {

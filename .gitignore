@@ -10,9 +10,10 @@ uploads/
 MUJOCO_LOG.TXT
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
 api_key/
-

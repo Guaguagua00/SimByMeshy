@@ -1,5 +1,5 @@
 {
-  "name": "@simready/api",
+  "name": "@sim-by-meshy/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -25,4 +25,3 @@
     "vitest": "^3.2.4"
   }
 }
-

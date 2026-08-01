@@ -10,8 +10,8 @@ export function buildDemoAsset(id: string, prompt: string): AssetSpec {
     geometry: {
       triangles: 48216, vertices: 28104, meshes: 1, connectedComponents: 1,
       collisionHulls: 4, collisionTriangles: 192, sourceVolumeM3: 0.000158,
-      coacdUnionVolumeM3: volume, volumeExpansionRatio: 0.057, surfaceAreaM2: 0.06967,
-      watertight: true, unionMethod: "demo_analytic"
+      collisionHullVolumeSumM3: volume, volumeExpansionRatio: 0.057, surfaceAreaM2: 0.06967,
+      watertight: true, collisionVolumeMethod: "demo_analytic"
     },
     physics: {
       massKg: mass, effectiveDensityKgM3: density, centerOfMassM: [-0.0015, 0.0009, 0.0715],
@@ -31,8 +31,7 @@ export function buildDemoAsset(id: string, prompt: string): AssetSpec {
       {id: "hull_003", obj: "collision/hull_003.obj", color: "#f264ff", volumeM3: 1.4e-5, center: [0.065, 0, 0.060], extents: [0.045, 0.025, 0.025]}
     ],
     validation: {status: "PASS", passed: 61, failed: 0, warnings: 0},
-    provenance: {scale: "ModelScope Qwen-VL + category prior", material: "ModelScope Qwen-VL", density: "material-library@0.1", volume: "CoACD hull union", pipelineMode: "demo"},
+    provenance: {scale: "ModelScope Qwen-VL + category prior", material: "ModelScope Qwen-VL", density: "material-library@0.1", volume: "analytic demo collision volume", pipelineMode: "demo"},
     warnings: []
   };
 }
-

@@ -19,7 +19,6 @@ from .common import (
     fail,
     job_dir,
     read_json,
-    stage_config,
     succeed,
 )
 from .glb_ops import bake_glb, compose_4x4
@@ -35,7 +34,6 @@ def load_world_mesh(path: Path) -> trimesh.Trimesh:
 
 def main() -> None:
     job = job_dir()
-    cfg = stage_config(job)
     normalize = read_json(job / "normalize.json")
     infer = read_json(job / "infer.json")
 
@@ -61,12 +59,16 @@ def main() -> None:
     try:
         S = compose_4x4(np.eye(3) * uniform_scale, np.zeros(3))
         bake_glb(str(glb_in), str(glb_out), S)
-        scaled_mesh = load_world_mesh(glb_out)
+        scaled_mesh = load_world_mesh(Path(normalize["processing_obj"]))
+        scaled_mesh.apply_transform(S)
         scaled_mesh.export(str(obj_out))
     except Exception as e:  # noqa: BLE001
         fail("scale", f"failed to apply scale: {e}")
 
     scaled_bbox = [round(float(v), 6) for v in scaled_mesh.extents]
+    # Area scales with length squared. Compute it from the already-scaled mesh
+    # so downstream consumers never mistake arbitrary-unit area for m^2.
+    surface_area_m2 = float(scaled_mesh.area)
 
     succeed(
         "scale",
@@ -80,6 +82,7 @@ def main() -> None:
             "scaled_glb": str(glb_out),
             "scaled_obj": str(obj_out),
             "scaled_bbox": scaled_bbox,
+            "surface_area_m2": round(surface_area_m2, 10),
             "warnings": warnings,
             "duration_s": round(time.monotonic() - start, 2),
         },

@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import base64
 import json
-import mimetypes
 import re
 import time
 from pathlib import Path
@@ -15,10 +14,10 @@ from pathlib import Path
 from .common import (
     fail,
     get_env,
-    job_dir,
-    stage_config,
     http_request,
+    job_dir,
     read_json,
+    stage_config,
     succeed,
 )
 
@@ -205,7 +204,7 @@ def main() -> None:
     prompt = build_user_prompt(cfg, normalize)
 
     last_err = None
-    for attempt in range(2):
+    for _attempt in range(2):
         try:
             text = call_vlm(cfg, api_key, images, prompt)
             raw = parse_json_output(text)

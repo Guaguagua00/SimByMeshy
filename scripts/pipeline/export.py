@@ -101,8 +101,8 @@ def build_mjcf(job: Path, cfg: dict, scale: dict, coacd: dict, physics: dict, in
     lines.append(f'    <body name="{cfg.get("asset_name", "asset")}" pos="0 0 0">')
     lines.append('      <freejoint/>')
     lines.append(
-        f'      <geom type="mesh" mesh="visual" material="visual_mat" '
-        f'contype="0" conaffinity="0" mass="0"/>'
+        '      <geom type="mesh" mesh="visual" material="visual_mat" '
+        'contype="0" conaffinity="0" mass="0"/>'
     )
     # MuJoCo uses soft-contact solref/solimp; the material's restitution is recorded
     # in asset_manifest.json and the USD package (which exposes it natively).

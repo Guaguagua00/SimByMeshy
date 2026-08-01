@@ -1,8 +1,10 @@
 export const PROMPT_APPEND =
-  "Angled 3D view of one {object}, centered, no cropping, " +
-  "no occlusion, isolated product photo, placed horizontally, " +
-  "no surroundings, high-quality appearance, vivid colors, " +
-  "on a plain clean surface, 3D style revealing multiple surfaces";
+  "Consistent multi-view reference of a single isolated object: {object}. " +
+  "Keep exactly the same shape, proportions, parts, and surface pattern in every view. " +
+  "Show the complete upright object, centered, with no cropping or occlusion. " +
+  "Simple coherent geometry, no duplicate parts, no floating fragments, no pedestal, " +
+  "no platform, and no ground or background geometry. Painted or printed decoration " +
+  "must remain a flat surface texture rather than raised geometry.";
 
 export function appendPrompt(originalPrompt: string, objectName = originalPrompt): string {
   const cleanPrompt = originalPrompt.trim();
@@ -11,4 +13,3 @@ export function appendPrompt(originalPrompt: string, objectName = originalPrompt
   const constraints = PROMPT_APPEND.replace("{object}", cleanObject);
   return `${cleanPrompt}, ${constraints}`;
 }
-
