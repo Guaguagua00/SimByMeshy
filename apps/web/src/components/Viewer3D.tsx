@@ -90,7 +90,28 @@ export function Viewer3D({ jobId, manifest, mode }: Props) {
     grid: THREE.GridHelper;
   }
   const [sceneObjs, setSceneObjs] = useState<SceneObjects | null>(null);
-  const simRef = useRef<{ running: boolean; stop: () => void } | null>(null);
+
+  /* Rapier world + rigid body, stepped from the render loop with a fixed timestep
+     accumulator (max substeps per frame) so the fall speed and stability do not
+     depend on the page frame rate. */
+  interface SimState {
+    world: { step: () => void };
+    body: {
+      translation: () => { x: number; y: number; z: number };
+      rotation: () => { x: number; y: number; z: number; w: number };
+    };
+    active: boolean;
+  }
+  const simRef = useRef<SimState | null>(null);
+
+  /* Drop-test playback speed (slow-mo); default 0.5x so the fall is observable.
+     The render loop reads timeScaleRef so no re-creation of the physics loop is
+     needed when the user changes speed. */
+  const [timeScale, setTimeScale] = useState(0.5);
+  const timeScaleRef = useRef(0.5);
+  useEffect(() => {
+    timeScaleRef.current = timeScale;
+  }, [timeScale]);
 
   /* Initialize renderer once */
   useEffect(() => {
@@ -168,8 +189,36 @@ export function Viewer3D({ jobId, manifest, mode }: Props) {
     window.addEventListener("resize", onResize);
 
     let raf = 0;
+    let last = performance.now();
+    let acc = 0;
+    const DT = 1 / 60;
+    const MAX_SUBSTEPS = 4;
     const animate = () => {
       raf = requestAnimationFrame(animate);
+      const now = performance.now();
+      const elapsed = Math.min((now - last) / 1000, 0.1); // clamp large frame gaps
+      last = now;
+      const sim = simRef.current;
+      if (sim?.active) {
+        acc += elapsed * timeScaleRef.current;
+        let steps = 0;
+        while (acc >= DT && steps < MAX_SUBSTEPS) {
+          sim.world.step();
+          acc -= DT;
+          steps++;
+        }
+        // Falling too far behind a frame's worth of time would make the sim run
+        // faster than real time; drop the backlog to stay in real time.
+        if (acc > DT) acc = DT;
+        const pos = sim.body.translation();
+        const rot = sim.body.rotation();
+        if (objs.visual) {
+          objs.visual.position.set(pos.x, pos.y, pos.z);
+          objs.visual.quaternion.set(rot.x, rot.y, rot.z, rot.w);
+        }
+        objs.hullGroup.position.set(pos.x, pos.y, pos.z);
+        objs.hullGroup.quaternion.set(rot.x, rot.y, rot.z, rot.w);
+      }
       controls.update();
       renderer.render(scene, camera);
     };
@@ -270,13 +319,15 @@ export function Viewer3D({ jobId, manifest, mode }: Props) {
     objs.controls.update();
   }, [sceneObjs, mode]);
 
-  /* Rapier drop simulation using real convex hulls */
+  /* Rapier drop simulation using real convex hulls.
+     The world/body are created here; the render loop steps them with a fixed
+     timestep accumulator. CCD is enabled so fast impact (1 m drop ≈ 4.4 m/s)
+     does not tunnel through the ground. */
   useEffect(() => {
     if (mode !== "drop" || !sceneObjs || !manifest) return;
     const objs = sceneObjs;
     const man = manifest;
     let disposed = false;
-    simRef.current?.stop();
 
     async function run() {
       const RAPIER = await import("@dimforge/rapier3d-compat");
@@ -284,15 +335,18 @@ export function Viewer3D({ jobId, manifest, mode }: Props) {
       if (disposed) return;
 
       const world = new RAPIER.World(new RAPIER.Vector3(0, -9.81, 0));
-      // ground
+      // ground: top face exactly at z=0
       const groundBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-      world.createCollider(RAPIER.ColliderDesc.cuboid(1.5, 0.01, 1.5), groundBody);
+      const groundCol = RAPIER.ColliderDesc.cuboid(1.5, 0.05, 1.5);
+      world.createCollider(groundCol.setTranslation(0, -0.05, 0), groundBody);
 
+      // dynamic body dropped from 1 m, CCD on to prevent tunnelling
       const body = world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic()
           .setTranslation(0, 1.0, 0)
           .setLinearDamping(0.05)
-          .setAngularDamping(0.05),
+          .setAngularDamping(0.05)
+          .setCcdEnabled(true),
       );
       for (const hull of man.hulls) {
         const pts = new Float32Array(hull.vertices.flat());
@@ -308,33 +362,18 @@ export function Viewer3D({ jobId, manifest, mode }: Props) {
       objs.hullGroup.position.set(0, 1.0, 0);
       objs.hullGroup.quaternion.identity();
 
-      let running = true;
       simRef.current = {
-        running: true,
-        stop: () => {
-          running = false;
-        },
+        world,
+        body,
+        active: true,
       };
-      const dt = 1 / 60;
-      const step = () => {
-        if (!running || disposed) return;
-        world.step();
-        const pos = body.translation();
-        const rot = body.rotation();
-        if (objs.visual) {
-          objs.visual.position.set(pos.x, pos.y, pos.z);
-          objs.visual.quaternion.set(rot.x, rot.y, rot.z, rot.w);
-        }
-        objs.hullGroup.position.set(pos.x, pos.y, pos.z);
-        objs.hullGroup.quaternion.set(rot.x, rot.y, rot.z, rot.w);
-        setTimeout(step, dt * 1000);
-      };
-      step();
     }
     void run();
+
     return () => {
       disposed = true;
-      simRef.current?.stop();
+      if (simRef.current) simRef.current.active = false;
+      simRef.current = null;
       if (objs.visual) {
         objs.visual.position.set(0, 0, 0);
         objs.visual.quaternion.identity();
@@ -344,5 +383,49 @@ export function Viewer3D({ jobId, manifest, mode }: Props) {
     };
   }, [mode, manifest, sceneObjs]);
 
-  return <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} />;
+  return (
+    <>
+      <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} />
+      {mode === "drop" && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 14,
+            left: "50%",
+            transform: "translateX(-50%)",
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            background: "rgba(13,17,23,0.85)",
+            border: "1px solid #21262d",
+            borderRadius: 8,
+            padding: "4px 6px",
+            fontSize: 11,
+            color: "#8b949e",
+            zIndex: 5,
+          }}
+        >
+          <span style={{ marginRight: 6 }}>Speed</span>
+          {[0.25, 0.5, 1].map((s) => (
+            <button
+              key={s}
+              onClick={() => setTimeScale(s)}
+              style={{
+                padding: "2px 10px",
+                border: "none",
+                borderRadius: 5,
+                cursor: "pointer",
+                fontSize: 11,
+                fontWeight: 500,
+                background: timeScale === s ? "#388bfd" : "transparent",
+                color: timeScale === s ? "#fff" : "#8b949e",
+              }}
+            >
+              {s}x
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
 }
