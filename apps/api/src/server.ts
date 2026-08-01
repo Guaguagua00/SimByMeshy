@@ -1,25 +1,125 @@
 import dotenv from "dotenv";
 import cors from "cors";
 import express from "express";
+import { promises as fs } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { JobStore } from "./pipeline.js";
 import { buildViewerManifest } from "./viewer-manifest.js";
 
 // `npm run --workspace` runs with cwd=apps/api, so resolve .env from the repo root.
-dotenv.config({ path: path.resolve(import.meta.dirname, "../../../.env") });
+const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+const ENV_FILE = path.resolve(REPO_ROOT, ".env");
+dotenv.config({ path: ENV_FILE });
 
 const app = express();
 const jobs = new JobStore();
 app.use(cors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:5173" }));
 app.use(express.json({ limit: "64kb" }));
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const ARTIFACT_DIR = path.resolve(REPO_ROOT, process.env.ARTIFACT_DIR ?? "./artifacts");
 
+function pipelineMode(): string {
+  return process.env.PIPELINE_MODE ?? "live";
+}
+
+function keysConfigured(): { modelscope: boolean; meshy: boolean } {
+  return {
+    modelscope: Boolean(process.env.MODELSCOPE_API_KEY),
+    meshy: Boolean(process.env.MESHY_API_KEY),
+  };
+}
+
+/** Replace or append a KEY=value line in the .env file (never logs the value). */
+async function upsertEnvKey(lines: string[], key: string, value: string): Promise<string[]> {
+  const line = `${key}=${value}`;
+  const idx = lines.findIndex((l) => l.startsWith(`${key}=`));
+  if (idx >= 0) {
+    lines[idx] = line;
+  } else {
+    lines.push(line);
+  }
+  return lines;
+}
+
+/**
+ * Cheap live validation of a ModelScope key. `/v1/models` is public and does not
+ * authenticate, so we hit the chat completions endpoint with a single token —
+ * a bad key returns 401, a good one completes (costs a fraction of a cent).
+ */
+async function validateModelScopeKey(apiKey: string): Promise<boolean> {
+  try {
+    const resp = await fetch("https://api-inference.modelscope.cn/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "deepseek-ai/DeepSeek-V4-Flash",
+        messages: [{ role: "user", content: "ping" }],
+        max_tokens: 1,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
 app.get("/api/v1/health", (_req, res) =>
-  res.json({ status: "ok", mode: process.env.PIPELINE_MODE ?? "live" }),
+  res.json({ status: "ok", mode: pipelineMode(), keys: keysConfigured() }),
 );
+
+/* Whether both provider API keys are configured (never returns the values). */
+app.get("/api/v1/settings/keys", (_req, res) =>
+  res.json({ mode: pipelineMode(), ...keysConfigured() }),
+);
+
+/* Save provider API keys to the repo .env and apply them to this process.
+   Keys are written server-side only; the browser never persists them. */
+app.post("/api/v1/settings/keys", async (req, res) => {
+  const parsed = z
+    .object({
+      modelscopeApiKey: z.string().trim().min(5),
+      meshyApiKey: z.string().trim().min(5),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Both API keys are required" });
+  }
+  const { modelscopeApiKey, meshyApiKey } = parsed.data;
+
+  // Meshy keys start with "msy_"; ModelScope keys start with "ms-".
+  if (!meshyApiKey.startsWith("msy_")) {
+    return res.status(400).json({ error: "Meshy API key should start with msy_" });
+  }
+  if (!(await validateModelScopeKey(modelscopeApiKey))) {
+    return res.status(400).json({ error: "ModelScope API key was rejected (invalid or expired)" });
+  }
+
+  try {
+    let content = "";
+    try {
+      content = await fs.readFile(ENV_FILE, "utf-8");
+    } catch {
+      content = "";
+    }
+    let lines = content.split(/\r?\n/).filter((l) => l.trim() !== "");
+    lines = await upsertEnvKey(lines, "MODELSCOPE_API_KEY", modelscopeApiKey);
+    lines = await upsertEnvKey(lines, "MESHY_API_KEY", meshyApiKey);
+    await fs.writeFile(ENV_FILE, lines.join("\n") + "\n", "utf-8");
+
+    // Apply to the running process so this instance works without a restart.
+    process.env.MODELSCOPE_API_KEY = modelscopeApiKey;
+    process.env.MESHY_API_KEY = meshyApiKey;
+    return res.json({ ok: true, ...keysConfigured() });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return res.status(500).json({ error: `Failed to save API keys: ${message}` });
+  }
+});
 
 app.get("/api/v1/jobs", (_req, res) => res.json(jobs.list()));
 

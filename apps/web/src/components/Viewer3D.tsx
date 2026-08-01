@@ -107,8 +107,8 @@ export function Viewer3D({ jobId, manifest, mode }: Props) {
   /* Drop-test playback speed (slow-mo); default 0.25x so the fall is observable.
      The render loop reads timeScaleRef so no re-creation of the physics loop is
      needed when the user changes speed. */
-  const [timeScale, setTimeScale] = useState(0.25);
-  const timeScaleRef = useRef(0.25);
+  const [timeScale, setTimeScale] = useState(0.50);
+  const timeScaleRef = useRef(0.50);
   useEffect(() => {
     timeScaleRef.current = timeScale;
   }, [timeScale]);

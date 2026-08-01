@@ -48,6 +48,34 @@ export function fileUrl(jobId: string, rel: string): string {
   return `${BASE}/jobs/${encodeURIComponent(jobId)}/files/${rel.replace(/^\/+/, "")}`;
 }
 
+export interface KeysStatus {
+  mode: string;
+  modelscope: boolean;
+  meshy: boolean;
+}
+
+export async function getKeysStatus(): Promise<KeysStatus> {
+  const res = await fetch(`${BASE}/settings/keys`);
+  if (!res.ok) throw new Error(`Failed to load key status: ${res.statusText}`);
+  return res.json();
+}
+
+export async function saveKeys(
+  modelscopeApiKey: string,
+  meshyApiKey: string,
+): Promise<KeysStatus> {
+  const res = await fetch(`${BASE}/settings/keys`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ modelscopeApiKey, meshyApiKey }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error((body as { error?: string }).error ?? "Failed to save API keys");
+  }
+  return res.json();
+}
+
 export function subscribeJob(
   id: string,
   onUpdate: (job: Job) => void,

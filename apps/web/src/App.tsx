@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { createJob, getJob, getJobs, getViewerManifest, subscribeJob } from "./api.js";
-import type { Job, ViewerManifest } from "./types.js";
+import { createJob, getJob, getJobs, getKeysStatus, getViewerManifest, subscribeJob } from "./api.js";
+import type { Job, KeysStatus, ViewerManifest } from "./types.js";
 import { Viewer3D } from "./components/Viewer3D.js";
 import { InfoPanel } from "./components/InfoPanel.js";
 import { JobForm } from "./components/JobForm.js";
 import { ProgressOverlay } from "./components/ProgressOverlay.js";
 import { HistoryList } from "./components/HistoryList.js";
+import { KeySetupForm } from "./components/KeySetupForm.js";
 
 export type ViewerMode = "model" | "collision" | "drop";
 
@@ -16,6 +17,21 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [mode, setMode] = useState<ViewerMode>("model");
+  const [keys, setKeys] = useState<KeysStatus | null>(null);
+
+  /* Check provider API keys before showing the pipeline (live mode only). */
+  const refreshKeys = useCallback(async () => {
+    try {
+      const status = await getKeysStatus();
+      setKeys(status);
+    } catch {
+      setKeys({ mode: "live", modelscope: false, meshy: false });
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshKeys();
+  }, [refreshKeys]);
 
   /* Load persisted job history on mount (survives page reloads and server restarts) */
   const refreshHistory = useCallback(async () => {
@@ -131,6 +147,21 @@ export function App() {
   /* Full-screen layout: viewer fills the space, info panel overlays on the right */
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+      {keys && keys.mode === "live" && (!keys.modelscope || !keys.meshy) ? (
+        /* API keys not configured — block the pipeline until they are saved */
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 32,
+          }}
+        >
+          <KeySetupForm onSaved={() => void refreshKeys()} />
+        </div>
+      ) : (
+        <>
       {/* Header bar */}
       <header
         style={{
@@ -304,6 +335,8 @@ export function App() {
           </div>
         )}
       </main>
+        </>
+      )}
     </div>
   );
 }

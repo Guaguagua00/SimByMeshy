@@ -121,3 +121,9 @@ export interface Job {
   error?: string;
   asset?: AssetSpec;
 }
+
+export interface KeysStatus {
+  mode: string;
+  modelscope: boolean;
+  meshy: boolean;
+}
