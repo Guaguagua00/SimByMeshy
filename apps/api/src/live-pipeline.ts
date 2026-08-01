@@ -105,6 +105,7 @@ function baseStageConfig(job: Job): StageConfig {
       target_faces: 40000,
       threshold: 0.08,
       resolution: 500,
+      preprocess_resolution: 30,
       mcts_iterations: 50,
       max_ch_vertex: 128,
     },

@@ -15,13 +15,13 @@ An open-source demo pipeline that turns a text description into a simulation-rea
 ## Requirements
 
 - **Node.js 20+** and npm 10+
-- A Python 3.10 environment with: `coacd trimesh fast-simplification moderngl numpy scipy pillow requests mujoco usd-core pygltflib`
+- A Python 3.10 environment with: `coacd trimesh fast-simplification pyvista moderngl numpy scipy pillow requests mujoco usd-core pygltflib`
 - An **OpenGL 3.3+ GPU** for multi-view rendering (moderngl; NVIDIA/AMD/Intel all work — no CUDA toolkit required)
 
 ```bash
 conda create -n meshy python=3.10 -y
 conda activate meshy
-pip install coacd trimesh fast-simplification moderngl numpy scipy pillow requests mujoco usd-core pygltflib
+pip install coacd trimesh fast-simplification pyvista moderngl numpy scipy pillow requests mujoco usd-core pygltflib
 ```
 
 ## Quick start

@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 
 import coacd
-import fast_simplification
 import numpy as np
 import trimesh
 from scipy.spatial import ConvexHull
@@ -32,10 +31,33 @@ def hull_volume(v) -> float:
 
 
 def decimate(mesh: trimesh.Trimesh, target_faces: int) -> trimesh.Trimesh:
-    """Reduce face count for a tractable CoACD decomposition."""
+    """Reduce face count with VTK quadric edge collapse (via pyvista).
+
+    VTK decimation is much cleaner than fast-simplification at aggressive ratios:
+    a badly-decimated mesh fragments into dozens of convex hulls, which makes
+    CoACD dramatically slower. Falls back to fast-simplification if pyvista is
+    unavailable.
+    """
     if len(mesh.faces) <= target_faces:
         return mesh
     try:
+        import pyvista as pv
+
+        pv_mesh = pv.PolyData(
+            np.asarray(mesh.vertices),
+            np.hstack([np.full((len(mesh.faces), 1), 3), mesh.faces]),
+        )
+        ratio = 1.0 - target_faces / len(mesh.faces)
+        out = pv_mesh.decimate(ratio)
+        faces = out.faces.reshape(-1, 4)[:, 1:]
+        simplified = trimesh.Trimesh(vertices=out.points, faces=faces)
+        if len(simplified.faces) > 0:
+            return simplified
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import fast_simplification
+
         vertices, faces = fast_simplification.simplify(
             mesh.vertices, mesh.faces, target_count=target_faces
         )
@@ -87,7 +109,7 @@ def main() -> None:
         threshold=coacd_cfg.get("threshold", 0.08),
         max_convex_hull=coacd_cfg.get("max_convex_hull", -1),
         preprocess_mode=coacd_cfg.get("preprocess_mode", "auto"),
-        preprocess_resolution=coacd_cfg.get("preprocess_resolution", 50),
+        preprocess_resolution=coacd_cfg.get("preprocess_resolution", 30),
         resolution=coacd_cfg.get("resolution", 500),
         mcts_nodes=coacd_cfg.get("mcts_nodes", 20),
         mcts_iterations=coacd_cfg.get("mcts_iterations", 50),
@@ -111,7 +133,7 @@ def main() -> None:
             threshold=0.1,
             max_convex_hull=-1,
             preprocess_mode=coacd_cfg.get("preprocess_mode", "auto"),
-            preprocess_resolution=coacd_cfg.get("preprocess_resolution", 50),
+            preprocess_resolution=coacd_cfg.get("preprocess_resolution", 30),
             resolution=400,
             mcts_nodes=20,
             mcts_iterations=40,

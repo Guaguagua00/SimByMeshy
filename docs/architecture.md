@@ -19,7 +19,7 @@ The repository is an npm workspace (Express/TypeScript API + React/Vite/Three.js
 4. `render` — moderngl GPU rasterizer: 8 fixed camera views (textured, Blinn-Phong) + a contact sheet for the VLM. No Blender.
 5. `infer` — Qwen3-VL: estimates real dimensions (point + bounds + confidence) and picks `canonical_material_id`s from the server-provided list. Output is JSON-schema validated; low confidence falls back to category priors.
 6. `scale` — uniform scale factor from median axis ratio; warns when axes disagree (no non-uniform stretching); bakes the scale into the GLB via pygltflib and exports a scaled processing OBJ.
-7. `coacd` — decimates the processing mesh (fast-simplification), runs CoACD convex decomposition, writes hull OBJs + compound GLB + hull-union volume.
+7. `coacd` — decimates the processing mesh with VTK quadric decimation (pyvista; cleaner than fast-simplification at aggressive ratios, which fragment CoACD into dozens of hulls), runs CoACD convex decomposition (preprocess_resolution 30), writes hull OBJs + compound GLB + hull-union volume.
 8. `physics` — mass = hull-union volume × density (density resolved from the TS material library); COM/inertia from scaled-mesh mass properties.
 9. `export` — writes MJCF (free joint, textured visual OBJ via `export_textured_obj`, hull geoms, inertial, friction) and OpenUSD (metersPerUnit=1, Z-up, UsdPhysicsRigidBodyAPI/MassAPI, per-hull collision API, physics material).
 10. `validate` — MuJoCo load + 2 s smoke drop (no NaN), USD stage open + physics prims, geometry/hull sanity.
