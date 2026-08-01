@@ -248,6 +248,10 @@ export function Viewer3D({ jobId, manifest, mode }: Props) {
           if ((mesh as THREE.Mesh).isMesh) {
             mesh.castShadow = true;
             mesh.receiveShadow = true;
+            // three sets geometry.boundingBox from the GLB accessor min/max
+            // (which pygltflib baking may have left stale); recompute from the
+            // actual vertices so the model is framed at its real size.
+            mesh.geometry?.computeBoundingBox();
           }
         });
         // ground z=0 already, center horizontally
@@ -293,7 +297,9 @@ export function Viewer3D({ jobId, manifest, mode }: Props) {
     const isDrop = mode === "drop";
     const isModel = mode === "model";
 
-    objs.hullGroup.visible = isCollision || isDrop;
+    // Drop test shows only the rendered visual model; collision hulls are shown
+    // in the Collision mode exclusively.
+    objs.hullGroup.visible = isCollision;
     objs.ground.visible = isDrop;
     objs.grid.visible = isModel || isCollision;
     objs.bbox.visible = isModel;

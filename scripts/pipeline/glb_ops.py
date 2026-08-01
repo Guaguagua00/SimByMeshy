@@ -90,6 +90,12 @@ def bake_glb(
                 for i in range(count):
                     off = base + i * stride
                     blob[off : off + 12] = data[i].tobytes()
+                # glTF requires accessor min/max to match the data. Three.js and
+                # other loaders set the geometry bounding box straight from these,
+                # so leaving them stale makes a baked (e.g. scaled) model appear
+                # at the wrong size in viewers.
+                acc.min = [float(v) for v in data.min(axis=0)]
+                acc.max = [float(v) for v in data.max(axis=0)]
 
     gltf.set_binary_blob(bytes(blob))
     os.makedirs(os.path.dirname(os.path.abspath(glb_out)), exist_ok=True)
