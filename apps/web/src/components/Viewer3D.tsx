@@ -3,7 +3,6 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { ViewerManifest, ViewerHull } from "../types.js";
-import { fileUrl } from "../api.js";
 import type { ViewerMode } from "../App.js";
 
 /* ── Helpers ── */
@@ -239,7 +238,7 @@ export function Viewer3D({ jobId, manifest, mode }: Props) {
     let disposed = false;
     const loader = new GLTFLoader();
     loader.load(
-      fileUrl(jobId, man.visualModel),
+      man.visualModel, // already a full /api/v1/jobs/:id/files/... path
       (gltf) => {
         if (disposed) return;
         const root = gltf.scene;

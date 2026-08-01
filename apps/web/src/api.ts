@@ -44,10 +44,6 @@ export async function getViewerManifest(jobId: string): Promise<ViewerManifest> 
   return res.json();
 }
 
-export function fileUrl(jobId: string, rel: string): string {
-  return `${BASE}/jobs/${encodeURIComponent(jobId)}/files/${rel.replace(/^\/+/, "")}`;
-}
-
 export interface KeysStatus {
   mode: string;
   modelscope: boolean;
