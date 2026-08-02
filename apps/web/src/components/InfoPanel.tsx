@@ -327,11 +327,11 @@ function MaterialsPanel({ asset }: { asset: AssetSpec }) {
         }}
         aria-label="Material proportions"
       >
-        {asset.materials.map((mat) => {
+        {asset.materials.map((mat, index) => {
           const percentage = totalFraction > 0 ? (mat.fraction / totalFraction) * 100 : 0;
           return (
             <div
-              key={mat.id}
+              key={`${mat.id}:${mat.region}:${index}`}
               title={`${mat.name}: ${percentage.toFixed(0)}%`}
               style={{
                 width: `${percentage}%`,
@@ -352,9 +352,9 @@ function MaterialsPanel({ asset }: { asset: AssetSpec }) {
           );
         })}
       </div>
-      {asset.materials.map((mat) => (
+      {asset.materials.map((mat, index) => (
         <div
-          key={mat.id}
+          key={`${mat.id}:${mat.region}:${index}`}
           style={{
             padding: "8px 10px",
             marginBottom: 6,

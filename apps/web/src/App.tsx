@@ -330,7 +330,13 @@ export function App() {
             <div style={{ flex: 1, position: "relative" }}>
               <Viewer3D jobId={job.id} manifest={manifest} mode={mode} />
             </div>
-            <InfoPanel asset={job.asset} mode={mode} job={job} onRefresh={refreshJob} />
+            <InfoPanel
+              key={job.id}
+              asset={job.asset}
+              mode={mode}
+              job={job}
+              onRefresh={refreshJob}
+            />
           </>
         ) : (
           /* SUCCEEDED but asset not attached yet (defensive) */

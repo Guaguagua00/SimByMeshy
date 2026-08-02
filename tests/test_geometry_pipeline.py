@@ -45,6 +45,21 @@ def test_open_mesh_uses_filled_voxel_volume() -> None:
     assert 0.75 < volume < 1.25
 
 
+def test_open_mesh_volume_has_scipy_fill_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    mesh = trimesh.creation.box(extents=[1.0, 1.0, 1.0])
+    mesh.update_faces(np.arange(len(mesh.faces) - 2))
+
+    def unavailable_fill(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("morphology backend unavailable")
+
+    monkeypatch.setattr(trimesh.voxel.VoxelGrid, "fill", unavailable_fill)
+    volume, method = estimate_source_volume(mesh, voxel_resolution=48)
+
+    assert method == "filled_voxel_estimate"
+    assert volume is not None
+    assert 0.75 < volume < 1.25
+
+
 def test_box_mass_properties_are_finite_and_positive() -> None:
     mesh = trimesh.creation.box(extents=[0.2, 0.3, 0.4])
     center, inertia, mass, volume = mass_properties_of(mesh, density=500.0)

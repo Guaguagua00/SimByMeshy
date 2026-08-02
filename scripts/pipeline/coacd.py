@@ -11,6 +11,7 @@ from pathlib import Path
 import coacd
 import numpy as np
 import trimesh
+from scipy import ndimage
 from scipy.spatial import ConvexHull
 
 from .common import (
@@ -46,9 +47,22 @@ def estimate_source_volume(
             else 1.0
         )
         pitch = max(diag / voxel_resolution, 1e-6)
-        volume = float(voxel_source.voxelized(pitch=pitch).fill().volume)
+        surface_voxels = voxel_source.voxelized(pitch=pitch)
+        try:
+            volume = float(surface_voxels.fill().volume)
+        except Exception:  # noqa: BLE001
+            # Trimesh delegates filling to an optional morphology backend whose
+            # availability has varied across platforms. SciPy is a pinned runtime
+            # dependency, so use the same closed-voxel semantics directly when
+            # that backend is unavailable.
+            filled = ndimage.binary_fill_holes(surface_voxels.matrix)
+            volume = float(np.count_nonzero(filled) * pitch**3)
         return (volume, "filled_voxel_estimate") if volume > 0 else (None, "unavailable")
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        # Do not silently hide platform-specific voxelization failures in CI or
+        # production logs. The return contract remains non-throwing because a
+        # missing source-volume estimate is reported by validation downstream.
+        print(f"warning: filled voxel source-volume estimate failed: {exc}")
         return None, "unavailable"
 
 
