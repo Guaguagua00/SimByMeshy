@@ -27,7 +27,7 @@ are intentionally excluded.
 
 ## Export verification
 
-Both `toy-car` and `toy-bear` were independently checked with the pinned Python
+All three curated examples were independently checked with the pinned Python
 environment:
 
 - ZIP integrity passed for MJCF and USD packages.
@@ -35,6 +35,10 @@ environment:
 - Each model completed a 600-step MuJoCo smoke simulation.
 - `Usd.Stage.Open()` loaded each USD stage.
 - A `UsdPhysics.RigidBodyAPI` prim was present in each stage.
+- MJCF visual geometry is in group 0; collision geometry is in group 3 and is
+  hidden by default while remaining physically active.
+- USD render and collision geometry use separate `visuals` and `collisions`
+  branches; collision prims are hidden guide geometry with active CollisionAPI.
 
 The bear was revalidated under the current policy after the former
 connected-component gate was removed. It passes all 11 current geometry,

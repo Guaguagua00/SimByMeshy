@@ -102,13 +102,14 @@ def build_mjcf(job: Path, cfg: dict, scale: dict, coacd: dict, physics: dict, in
     lines.append('      <freejoint/>')
     lines.append(
         '      <geom type="mesh" mesh="visual" material="visual_mat" '
-        'contype="0" conaffinity="0" mass="0"/>'
+        'group="0" contype="0" conaffinity="0" mass="0"/>'
     )
     # MuJoCo uses soft-contact solref/solimp; the material's restitution is recorded
     # in asset_manifest.json and the USD package (which exposes it natively).
     for hid, _ in mesh_names:
         lines.append(
             f'      <geom type="mesh" mesh="{hid}" '
+            'group="3" rgba="0.20 0.55 0.95 0.35" '
             f'friction="{friction_s} {torsional} {rolling}" '
             f'condim="3"/>'
         )
@@ -140,8 +141,16 @@ def build_mjcf(job: Path, cfg: dict, scale: dict, coacd: dict, physics: dict, in
                     "here and natively expressed in the USD package.",
         },
         "meshes": {
-            "visual": "meshes/visual.obj",
-            "collision": [h for _, h in mesh_names],
+            "visual": {
+                "path": "meshes/visual.obj",
+                "mjcf_geom_group": 0,
+                "collision_enabled": False,
+            },
+            "collision": {
+                "paths": [f"meshes/{hid}.obj" for hid, _ in mesh_names],
+                "mjcf_geom_group": 3,
+                "visible_by_default": False,
+            },
         },
         "texture": tex_file,
     }
@@ -178,9 +187,21 @@ def build_usd(job: Path, cfg: dict, scale: dict, coacd: dict, physics: dict) -> 
             Gf.Vec3f(float(com[0]), float(com[1]), float(com[2]))
         )
 
+    # Keep render and collision geometry in separate hierarchy branches. Render
+    # geometry is visible by default; collision geometry remains active for
+    # physics but is hidden until explicitly enabled for debugging.
+    visuals_path = root_path + "/visuals"
+    visuals = UsdGeom.Xform.Define(stage, visuals_path)
+    UsdGeom.Imageable(visuals.GetPrim()).CreatePurposeAttr().Set(UsdGeom.Tokens.render)
+    collisions_path = root_path + "/collisions"
+    collisions = UsdGeom.Xform.Define(stage, collisions_path)
+    collision_imageable = UsdGeom.Imageable(collisions.GetPrim())
+    collision_imageable.CreatePurposeAttr().Set(UsdGeom.Tokens.guide)
+    collision_imageable.CreateVisibilityAttr().Set(UsdGeom.Tokens.invisible)
+
     # Visual mesh
     visual_mesh = trimesh.load(scale["scaled_obj"])
-    visual_path = root_path + "/visual"
+    visual_path = visuals_path + "/mesh"
     vis = UsdGeom.Mesh.Define(stage, visual_path)
     verts = visual_mesh.vertices
     faces = visual_mesh.faces
@@ -188,13 +209,13 @@ def build_usd(job: Path, cfg: dict, scale: dict, coacd: dict, physics: dict) -> 
     vis.CreateFaceVertexCountsAttr().Set([3] * len(faces))
     vis.CreateFaceVertexIndicesAttr().Set([int(i) for i in faces.flatten()])
     vis.CreateSubdivisionSchemeAttr().Set("none")
-    # double-sided is fine for a demo; mark as invisible to simulation
-    UsdGeom.Imageable(vis.GetPrim()).CreateVisibilityAttr().Set("inherited")
+    UsdGeom.Imageable(vis.GetPrim()).CreatePurposeAttr().Set(UsdGeom.Tokens.render)
+    UsdGeom.Imageable(vis.GetPrim()).CreateVisibilityAttr().Set(UsdGeom.Tokens.inherited)
 
     # Collision hulls
     for h in coacd["collision_hulls"]:
         hull = trimesh.load(job / h["obj"])
-        hull_path = f"{root_path}/collision_{h['id']}"
+        hull_path = f"{collisions_path}/{h['id']}"
         gm = UsdGeom.Mesh.Define(stage, hull_path)
         gm.CreatePointsAttr().Set([tuple(map(float, v)) for v in hull.vertices])
         gm.CreateFaceVertexCountsAttr().Set([3] * len(hull.faces))
@@ -204,7 +225,7 @@ def build_usd(job: Path, cfg: dict, scale: dict, coacd: dict, physics: dict) -> 
         # Explicit convex hull collision (declared; runtime must honor it)
         col.CreateCollisionEnabledAttr().Set(True)
         gm.GetPrim().CreateAttribute("physics:collisionMode", Sdf.ValueTypeNames.Token).Set("convexHull")
-        UsdGeom.Imageable(gm.GetPrim()).CreateVisibilityAttr().Set("invisible")
+        UsdGeom.Imageable(gm.GetPrim()).CreatePurposeAttr().Set(UsdGeom.Tokens.guide)
 
     # Physics material
     mat_path = root_path + "/PhysicsMaterial"
@@ -215,7 +236,7 @@ def build_usd(job: Path, cfg: dict, scale: dict, coacd: dict, physics: dict) -> 
     physics_mat.CreateRestitutionAttr().Set(float(cfg.get("restitution", 0.15)))
 
     for h in coacd["collision_hulls"]:
-        hull_path = f"{root_path}/collision_{h['id']}"
+        hull_path = f"{collisions_path}/{h['id']}"
         prim = stage.GetPrimAtPath(hull_path)
         binding = UsdShade.MaterialBindingAPI.Apply(prim)
         binding.Bind(shade_mat)
